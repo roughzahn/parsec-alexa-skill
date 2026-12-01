@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "parsec musik",
+      "invocationName": "parsec media",
       "intents": [
         {
           "name": "SearchAndPlayIntent",
