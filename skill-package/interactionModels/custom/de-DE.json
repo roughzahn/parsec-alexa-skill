@@ -1,0 +1,88 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "parsec musik",
+      "intents": [
+        {
+          "name": "SearchAndPlayIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "spiele {query}",
+            "spiel {query}",
+            "spiel mir {query}",
+            "suche {query}",
+            "such nach {query}",
+            "finde {query}",
+            "ich möchte {query} hören"
+          ]
+        },
+        {
+          "name": "SimilarMusicIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "spiel musik wie {query}",
+            "spiele musik ähnlich wie {query}",
+            "finde ähnliche musik wie {query}",
+            "spiel mir etwas wie {query}"
+          ]
+        },
+        {
+          "name": "ListPlaylistsIntent",
+          "slots": [],
+          "samples": [
+            "welche playlists habe ich",
+            "zeige meine playlists",
+            "liste meine playlists auf"
+          ]
+        },
+        {
+          "name": "CreatePlaylistIntent",
+          "slots": [
+            {
+              "name": "playlistName",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "erstelle eine playlist {playlistName}",
+            "lege eine playlist {playlistName} an",
+            "erzeuge die playlist {playlistName}"
+          ]
+        },
+        {
+          "name": "PlayPlaylistIntent",
+          "slots": [
+            {
+              "name": "playlistName",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "spiele die playlist {playlistName}",
+            "spiel meine playlist {playlistName}",
+            "starte playlist {playlistName}"
+          ]
+        },
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.PauseIntent", "samples": [] },
+        { "name": "AMAZON.ResumeIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.NextIntent", "samples": [] },
+        { "name": "AMAZON.PreviousIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] }
+      ],
+      "types": []
+    }
+  }
+}

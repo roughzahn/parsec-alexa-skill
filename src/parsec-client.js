@@ -1,0 +1,127 @@
+'use strict';
+
+const DEFAULT_GATEWAY_URL = 'https://vmd147195.contaboserver.net';
+
+function createParsecClient(options = {}) {
+  const baseUrl = (options.baseUrl || process.env.PARSEC_GATEWAY_BASE_URL || DEFAULT_GATEWAY_URL).replace(/\/+$/, '');
+  const token = options.token || process.env.PARSEC_ALEXA_INTERNAL_TOKEN || '';
+  const fetchImpl = options.fetchImpl || globalThis.fetch;
+  const timeoutMs = options.timeoutMs || 3500;
+
+  if (typeof fetchImpl !== 'function') {
+    throw new Error('This Node.js runtime does not provide fetch');
+  }
+
+  async function request(path, requestOptions = {}) {
+    const method = requestOptions.method || 'GET';
+    const headers = { Accept: 'application/json' };
+
+    if (requestOptions.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    if (requestOptions.auth) {
+      if (!token) throw new Error('Parsec Alexa integration token is not configured');
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    const response = await fetchImpl(`${baseUrl}${path}`, {
+      method,
+      headers,
+      body: requestOptions.body === undefined ? undefined : JSON.stringify(requestOptions.body),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+
+    const text = await response.text();
+    let payload = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = { message: text.slice(0, 300) };
+      }
+    }
+
+    if (!response.ok) {
+      const message = payload && (payload.message || payload.error);
+      const error = new Error(`Parsec Gateway returned HTTP ${response.status}${message ? `: ${message}` : ''}`);
+      error.status = response.status;
+      throw error;
+    }
+
+    return payload;
+  }
+
+  return {
+    search(query) {
+      return request('/api/v1/search/alexa', { method: 'POST', auth: true, body: { query } });
+    },
+
+    startPlayback(payload) {
+      return request('/api/v1/alexa/playback/sessions', {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    startPlaylist(playlistId, payload) {
+      return request(`/api/v1/alexa/playback/playlists/${encodeURIComponent(playlistId)}`, {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    getPlaybackSession(sessionId, deviceId) {
+      const query = new URLSearchParams({ deviceId });
+      return request(`/api/v1/alexa/playback/sessions/${encodeURIComponent(sessionId)}?${query}`, {
+        auth: true
+      });
+    },
+
+    async getActivePlaybackSession(deviceId) {
+      const query = new URLSearchParams({ deviceId });
+      try {
+        return await request(`/api/v1/alexa/playback/sessions/active?${query}`, { auth: true });
+      } catch (error) {
+        if (error.status === 404) return null;
+        throw error;
+      }
+    },
+
+    sendPlaybackCommand(sessionId, payload) {
+      return request(`/api/v1/alexa/playback/sessions/${encodeURIComponent(sessionId)}/commands`, {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    sendPlaybackEvent(sessionId, payload) {
+      return request(`/api/v1/alexa/playback/sessions/${encodeURIComponent(sessionId)}/events`, {
+        method: 'POST',
+        auth: true,
+        body: payload
+      });
+    },
+
+    listPlaylists() {
+      return request('/api/v1/playlists', { auth: true });
+    },
+
+    createPlaylist(name) {
+      return request('/api/v1/playlists', { method: 'POST', auth: true, body: { name } });
+    },
+
+    addPlaylistEntries(playlistId, trackIds) {
+      return request(`/api/v1/playlists/${encodeURIComponent(playlistId)}/entries`, {
+        method: 'POST',
+        auth: true,
+        body: { entries: trackIds.map(trackId => ({ trackId })) }
+      });
+    }
+  };
+}
+
+module.exports = { createParsecClient };

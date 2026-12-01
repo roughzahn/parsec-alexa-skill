@@ -1,0 +1,326 @@
+'use strict';
+
+const Alexa = require('ask-sdk-core');
+const { createParsecClient } = require('./parsec-client');
+const { encodePlaybackToken, decodePlaybackToken } = require('./playback-token');
+
+const parsec = createParsecClient();
+
+function deviceIdFrom(handlerInput) {
+  return handlerInput.requestEnvelope.context?.System?.device?.deviceId || null;
+}
+
+function requestOffset(handlerInput) {
+  const request = handlerInput.requestEnvelope.request || {};
+  return Number(request.offsetInMilliseconds ?? handlerInput.requestEnvelope.context?.AudioPlayer?.offsetInMilliseconds ?? 0);
+}
+
+function activePlaybackRef(handlerInput) {
+  const envelope = handlerInput.requestEnvelope;
+  const request = envelope.request || {};
+  const encoded = request.token || envelope.context?.AudioPlayer?.token;
+  return decodePlaybackToken(encoded);
+}
+
+function playResponse(handlerInput, playback, behavior = 'REPLACE_ALL', expectedPreviousToken) {
+  const audioItem = playback && playback.audioItem;
+  if (!audioItem || !audioItem.url || !audioItem.token) {
+    throw new Error('Gateway response does not contain a playable audio item');
+  }
+
+  const encodedToken = encodePlaybackToken(playback.sessionId, audioItem.token);
+
+  return handlerInput.responseBuilder
+    .addAudioPlayerPlayDirective(
+      behavior,
+      audioItem.url,
+      encodedToken,
+      Number(audioItem.offsetInMilliseconds || 0),
+      expectedPreviousToken
+    )
+    .withShouldEndSession(true)
+    .getResponse();
+}
+
+function speechResponse(handlerInput, speech, endSession = true) {
+  return handlerInput.responseBuilder
+    .speak(speech)
+    .withShouldEndSession(endSession)
+    .getResponse();
+}
+
+async function searchAndPlay(handlerInput, query) {
+  const deviceId = deviceIdFrom(handlerInput);
+  if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
+
+  const search = await parsec.search(query);
+  const results = Array.isArray(search?.results) ? search.results : [];
+  const tracks = results.filter(item => item && item.trackId).slice(0, 20);
+
+  if (tracks.length === 0) {
+    return speechResponse(handlerInput, 'Ich habe leider nichts Passendes gefunden.', false);
+  }
+
+  const playback = await parsec.startPlayback({
+    deviceId,
+    alexaSessionId: handlerInput.requestEnvelope.session?.sessionId || handlerInput.requestEnvelope.request.requestId,
+    startIndex: 0,
+    tracks: tracks.map(item => ({ trackId: item.trackId }))
+  });
+
+  const first = playback.audioItem;
+  const title = first?.title || tracks[0].title || 'einen passenden Titel';
+  const artist = first?.artist ? ` von ${first.artist}` : '';
+  handlerInput.responseBuilder.speak(`Ich spiele ${title}${artist}.`);
+  return playResponse(handlerInput, playback);
+}
+
+const LaunchRequestHandler = {
+  canHandle(handlerInput) {
+    return Alexa.getRequestType(handlerInput.requestEnvelope) === 'LaunchRequest';
+  },
+  handle(handlerInput) {
+    return speechResponse(handlerInput, 'Parsec ist bereit. Was möchtest du hören?', false);
+  }
+};
+
+const SearchAndPlayIntentHandler = {
+  canHandle(handlerInput) {
+    return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
+      && Alexa.getIntentName(handlerInput.requestEnvelope) === 'SearchAndPlayIntent';
+  },
+  async handle(handlerInput) {
+    const query = handlerInput.requestEnvelope.request.intent.slots?.query?.value?.trim();
+    if (!query) return speechResponse(handlerInput, 'Was möchtest du hören?', false);
+    return searchAndPlay(handlerInput, query);
+  }
+};
+
+const SimilarMusicIntentHandler = {
+  canHandle(handlerInput) {
+    return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
+      && Alexa.getIntentName(handlerInput.requestEnvelope) === 'SimilarMusicIntent';
+  },
+  async handle(handlerInput) {
+    const reference = handlerInput.requestEnvelope.request.intent.slots?.query?.value?.trim();
+    if (!reference) return speechResponse(handlerInput, 'Zu welchem Titel oder Künstler soll ich ähnliche Musik finden?', false);
+    return searchAndPlay(handlerInput, `Musik ähnlich wie ${reference}`);
+  }
+};
+
+const ListPlaylistsIntentHandler = {
+  canHandle(handlerInput) {
+    return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
+      && Alexa.getIntentName(handlerInput.requestEnvelope) === 'ListPlaylistsIntent';
+  },
+  async handle(handlerInput) {
+    const playlists = await parsec.listPlaylists();
+    if (!Array.isArray(playlists) || playlists.length === 0) {
+      return speechResponse(handlerInput, 'Du hast noch keine Playlists in Parsec angelegt.', false);
+    }
+    const names = playlists.slice(0, 10).map(item => item.name).filter(Boolean);
+    return speechResponse(handlerInput, `Deine Playlists sind: ${names.join(', ')}.`, false);
+  }
+};
+
+const CreatePlaylistIntentHandler = {
+  canHandle(handlerInput) {
+    return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
+      && Alexa.getIntentName(handlerInput.requestEnvelope) === 'CreatePlaylistIntent';
+  },
+  async handle(handlerInput) {
+    const name = handlerInput.requestEnvelope.request.intent.slots?.playlistName?.value?.trim();
+    if (!name) return speechResponse(handlerInput, 'Wie soll die neue Playlist heißen?', false);
+    const created = await parsec.createPlaylist(name);
+    return speechResponse(handlerInput, `Ich habe die Playlist ${created.name || name} angelegt.`, false);
+  }
+};
+
+const PlayPlaylistIntentHandler = {
+  canHandle(handlerInput) {
+    return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
+      && Alexa.getIntentName(handlerInput.requestEnvelope) === 'PlayPlaylistIntent';
+  },
+  async handle(handlerInput) {
+    const name = handlerInput.requestEnvelope.request.intent.slots?.playlistName?.value?.trim();
+    if (!name) return speechResponse(handlerInput, 'Welche Playlist soll ich abspielen?', false);
+
+    const playlists = await parsec.listPlaylists();
+    const normalized = name.toLocaleLowerCase('de-DE');
+    const exact = playlists.filter(item => item.name?.toLocaleLowerCase('de-DE') === normalized);
+    const matches = exact.length ? exact : playlists.filter(item => item.name?.toLocaleLowerCase('de-DE').includes(normalized));
+
+    if (matches.length === 0) {
+      return speechResponse(handlerInput, `Ich finde keine Playlist namens ${name}.`, false);
+    }
+    if (matches.length > 1) {
+      return speechResponse(handlerInput, `Ich habe mehrere passende Playlists gefunden. Bitte nenne den vollständigen Namen.`, false);
+    }
+
+    const deviceId = deviceIdFrom(handlerInput);
+    if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
+    const playlist = matches[0];
+    const playback = await parsec.startPlaylist(playlist.playlistId, {
+      deviceId,
+      alexaSessionId: handlerInput.requestEnvelope.session?.sessionId || handlerInput.requestEnvelope.request.requestId
+    });
+    handlerInput.responseBuilder.speak(`Ich spiele die Playlist ${playlist.name}.`);
+    return playResponse(handlerInput, playback);
+  }
+};
+
+const AudioPlayerEventHandler = {
+  canHandle(handlerInput) {
+    return Alexa.getRequestType(handlerInput.requestEnvelope)?.startsWith('AudioPlayer.') === true;
+  },
+  async handle(handlerInput) {
+    const envelope = handlerInput.requestEnvelope;
+    const request = envelope.request;
+    const reference = activePlaybackRef(handlerInput);
+    if (!reference) {
+      return handlerInput.responseBuilder.withShouldEndSession(true).getResponse();
+    }
+
+    const deviceId = deviceIdFrom(handlerInput);
+    if (!deviceId) return handlerInput.responseBuilder.withShouldEndSession(true).getResponse();
+
+    const event = request.type.replace('AudioPlayer.', '');
+    const result = await parsec.sendPlaybackEvent(reference.sessionId, {
+      deviceId,
+      event,
+      playbackToken: reference.playbackToken,
+      offsetMs: requestOffset(handlerInput)
+    });
+
+    if (result?.nextItem?.audioItem) {
+      const behavior = event === 'PlaybackNearlyFinished' ? 'ENQUEUE' : 'REPLACE_ALL';
+      return playResponse(handlerInput, result.nextItem, behavior, behavior === 'ENQUEUE' ? request.token : undefined);
+    }
+
+    return handlerInput.responseBuilder.withShouldEndSession(true).getResponse();
+  }
+};
+
+const PlaybackCommandIntentHandler = {
+  canHandle(handlerInput) {
+    if (Alexa.getRequestType(handlerInput.requestEnvelope) !== 'IntentRequest') return false;
+    return [
+      'AMAZON.PauseIntent',
+      'AMAZON.ResumeIntent',
+      'AMAZON.NextIntent',
+      'AMAZON.PreviousIntent',
+      'AMAZON.StopIntent',
+      'AMAZON.CancelIntent'
+    ].includes(Alexa.getIntentName(handlerInput.requestEnvelope));
+  },
+  async handle(handlerInput) {
+    const intent = Alexa.getIntentName(handlerInput.requestEnvelope);
+    const command = {
+      'AMAZON.PauseIntent': 'pause',
+      'AMAZON.ResumeIntent': 'resume',
+      'AMAZON.NextIntent': 'next',
+      'AMAZON.PreviousIntent': 'previous',
+      'AMAZON.StopIntent': 'stop',
+      'AMAZON.CancelIntent': 'stop'
+    }[intent];
+
+    const deviceId = deviceIdFrom(handlerInput);
+    if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
+
+    // AudioPlayer requests can outlive an Alexa skill session. Resolve the current
+    // resumable session by Echo device instead of relying on session attributes.
+    const current = await parsec.getActivePlaybackSession(deviceId);
+    if (!current) {
+      const message = command === 'stop' ? 'Es läuft gerade keine Parsec-Wiedergabe.' : 'Ich finde gerade keine aktive Parsec-Wiedergabe.';
+      return speechResponse(handlerInput, message, false);
+    }
+
+    const result = await parsec.sendPlaybackCommand(current.sessionId, {
+      deviceId,
+      command,
+      expectedVersion: current.version,
+      playbackToken: current.playbackToken,
+      offsetMs: requestOffset(handlerInput)
+    });
+
+    if (result?.audioItem) {
+      return playResponse(handlerInput, result, 'REPLACE_ALL');
+    }
+
+    if (command === 'pause' || command === 'stop') {
+      const message = command === 'pause' ? 'Pausiert.' : 'Parsec-Wiedergabe gestoppt.';
+      return handlerInput.responseBuilder
+        .speak(message)
+        .addAudioPlayerStopDirective()
+        .withShouldEndSession(true)
+        .getResponse();
+    }
+
+    return speechResponse(handlerInput, 'Der Wiedergabebefehl wurde ausgeführt.');
+  }
+};
+
+const HelpIntentHandler = {
+  canHandle(handlerInput) {
+    return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
+      && Alexa.getIntentName(handlerInput.requestEnvelope) === 'AMAZON.HelpIntent';
+  },
+  handle(handlerInput) {
+    return speechResponse(handlerInput,
+      'Du kannst zum Beispiel sagen: Spiel mir kraftvollen Metal, finde entspannte elektronische Musik oder spiel Songs wie Daft Punk.', false);
+  }
+};
+
+const FallbackIntentHandler = {
+  canHandle(handlerInput) {
+    return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
+      && Alexa.getIntentName(handlerInput.requestEnvelope) === 'AMAZON.FallbackIntent';
+  },
+  handle(handlerInput) {
+    return speechResponse(handlerInput, 'Das habe ich nicht verstanden. Sag mir einfach, welche Musik du hören möchtest.', false);
+  }
+};
+
+const SessionEndedRequestHandler = {
+  canHandle(handlerInput) {
+    return Alexa.getRequestType(handlerInput.requestEnvelope) === 'SessionEndedRequest';
+  },
+  handle(handlerInput) {
+    return handlerInput.responseBuilder.getResponse();
+  }
+};
+
+const ErrorHandler = {
+  canHandle() {
+    return true;
+  },
+  handle(handlerInput, error) {
+    console.error('Parsec Alexa request failed:', error && error.message ? error.message : 'unknown error');
+    if (Alexa.getRequestType(handlerInput.requestEnvelope)?.startsWith('AudioPlayer.') === true) {
+      return handlerInput.responseBuilder.withShouldEndSession(true).getResponse();
+    }
+    return speechResponse(handlerInput, 'Bei Parsec ist gerade ein Fehler aufgetreten. Bitte versuche es noch einmal.');
+  }
+};
+
+const builder = Alexa.SkillBuilders.custom()
+  .addRequestHandlers(
+    LaunchRequestHandler,
+    SearchAndPlayIntentHandler,
+    SimilarMusicIntentHandler,
+    ListPlaylistsIntentHandler,
+    CreatePlaylistIntentHandler,
+    PlayPlaylistIntentHandler,
+    AudioPlayerEventHandler,
+    PlaybackCommandIntentHandler,
+    HelpIntentHandler,
+    FallbackIntentHandler,
+    SessionEndedRequestHandler
+  )
+  .addErrorHandlers(ErrorHandler);
+
+if (process.env.ALEXA_SKILL_ID) {
+  builder.withSkillId(process.env.ALEXA_SKILL_ID);
+}
+
+exports.handler = builder.lambda();

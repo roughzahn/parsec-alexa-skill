@@ -1,0 +1,35 @@
+{
+  "manifest": {
+    "publishingInformation": {
+      "locales": {
+        "de-DE": {
+          "name": "Parsec Musik",
+          "summary": "Sprachgesteuerte Musiksuche und Wiedergabe aus deiner Parsec-Bibliothek.",
+          "description": "Suche Musik per natürlicher Sprache und spiele passende Titel direkt auf deinem Echo ab.",
+          "examplePhrases": [
+            "Alexa, öffne Parsec Musik",
+            "Alexa, frage Parsec Musik nach kraftvollem Metal",
+            "Alexa, sage Parsec Musik, spiele entspannte elektronische Musik"
+          ],
+          "keywords": ["Musik", "Musiksuche", "Playlist", "Audio"]
+        }
+      },
+      "isAvailableWorldwide": false,
+      "testingInstructions": "Private Test-Skill für die eigene Parsec-Installation.",
+      "category": "MUSIC_AND_AUDIO",
+      "distributionCountries": ["DE"],
+      "distributionMode": "PRIVATE"
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "arn:aws:lambda:eu-west-1:ACCOUNT_ID:function:parsec-alexa-skill"
+        },
+        "interfaces": [
+          { "type": "AUDIO_PLAYER" }
+        ]
+      }
+    },
+    "manifestVersion": "1.0"
+  }
+}
