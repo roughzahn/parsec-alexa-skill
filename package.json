@@ -1,0 +1,16 @@
+{
+  "name": "parsec-alexa-skill",
+  "version": "0.1.0",
+  "private": true,
+  "description": "German Alexa skill adapter for Parsec music search and playback",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ask-sdk-core": "^2.14.0"
+  }
+}

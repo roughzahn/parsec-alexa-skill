@@ -1,0 +1,286 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+
+let server;
+let baseUrl;
+let lambda;
+let encodedToken;
+const calls = [];
+
+function invoke(event) {
+  return new Promise((resolve, reject) => {
+    lambda(event, {}, (error, response) => error ? reject(error) : resolve(response));
+  });
+}
+
+function sendJson(res, status, value) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(value));
+}
+
+async function readJson(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+}
+
+function envelope(request, includeSession = true) {
+  const value = {
+    version: '1.0',
+    context: {
+      System: {
+        application: { applicationId: 'amzn1.ask.skill.test' },
+        user: { userId: 'test-user' },
+        device: { deviceId: 'echo-test', supportedInterfaces: { AudioPlayer: {} } }
+      }
+    },
+    request: {
+      requestId: `request-${request.type}`,
+      timestamp: new Date().toISOString(),
+      locale: 'de-DE',
+      ...request
+    }
+  };
+
+  if (includeSession) {
+    value.session = {
+      new: true,
+      sessionId: 'alexa-session-test',
+      application: { applicationId: 'amzn1.ask.skill.test' },
+      user: { userId: 'test-user' },
+      attributes: {}
+    };
+  }
+  return value;
+}
+
+test.before(async () => {
+  server = http.createServer(async (req, res) => {
+    const body = await readJson(req);
+    calls.push({ method: req.method, url: req.url, headers: req.headers, body });
+
+    if (req.url === '/api/v1/search/alexa') {
+      assert.equal(req.headers.authorization, 'Bearer integration-test-token');
+      return sendJson(res, 200, {
+        query: body.query,
+        seconds: 0.02,
+        results: [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }]
+      });
+    }
+
+    if (req.url === '/api/v1/search') {
+      return sendJson(res, 200, {
+        query: body.query,
+        seconds: 0.02,
+        results: [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }]
+      });
+    }
+
+    if (req.url === '/api/v1/alexa/playback/sessions' && req.method === 'POST') {
+      return sendJson(res, 201, {
+        sessionId: 'session-123',
+        audioItem: {
+          title: 'Test Song',
+          artist: 'Test Artist',
+          url: 'https://music.example.test/api/v1/stream/ticket-1',
+          token: 'gateway-token-1',
+          offsetInMilliseconds: 0
+        },
+        queue: []
+      });
+    }
+
+    if (req.url === '/api/v1/playlists' && req.method === 'GET') {
+      return sendJson(res, 200, [{ playlistId: 'playlist-1', name: 'Workout', entryCount: 2 }]);
+    }
+
+    if (req.url === '/api/v1/playlists' && req.method === 'POST') {
+      assert.equal(req.headers.authorization, 'Bearer integration-test-token');
+      return sendJson(res, 201, { playlistId: 'playlist-2', name: body.name, entries: [] });
+    }
+
+    if (req.url === '/api/v1/alexa/playback/playlists/playlist-1' && req.method === 'POST') {
+      return sendJson(res, 201, {
+        sessionId: 'session-playlist',
+        audioItem: {
+          title: 'Workout Opener',
+          artist: 'Test Artist',
+          url: 'https://music.example.test/api/v1/stream/playlist-ticket',
+          token: 'playlist-gateway-token',
+          offsetInMilliseconds: 0
+        },
+        queue: []
+      });
+    }
+
+    if (req.url === '/api/v1/alexa/playback/sessions/session-123/events') {
+      return sendJson(res, 200, {
+        applied: true,
+        result: 'ADVANCED',
+        nextItem: {
+          sessionId: 'session-123',
+          audioItem: {
+            title: 'Next Song',
+            artist: 'Next Artist',
+            url: 'https://music.example.test/api/v1/stream/ticket-2',
+            token: 'gateway-token-2',
+            offsetInMilliseconds: 0
+          }
+        }
+      });
+    }
+
+    if (req.url === '/api/v1/alexa/playback/sessions/active?deviceId=echo-test') {
+      return sendJson(res, 200, {
+        sessionId: 'session-123',
+        deviceId: 'echo-test',
+        state: 'PLAYING',
+        version: 3,
+        playbackToken: 'gateway-token-2',
+        offsetMs: 1200
+      });
+    }
+
+    if (req.url === '/api/v1/alexa/playback/sessions/session-123/commands') {
+      assert.equal(req.headers.authorization, 'Bearer integration-test-token');
+      assert.equal(body.command, 'pause');
+      return sendJson(res, 200, { sessionId: 'session-123', state: 'PAUSED' });
+    }
+
+    return sendJson(res, 404, { message: 'Not found' });
+  });
+
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  process.env.PARSEC_GATEWAY_BASE_URL = baseUrl;
+  process.env.PARSEC_ALEXA_INTERNAL_TOKEN = 'integration-test-token';
+  delete process.env.ALEXA_SKILL_ID;
+  lambda = require('../src/index').handler;
+});
+
+test.after(async () => {
+  if (server) await new Promise(resolve => server.close(resolve));
+});
+
+test('LaunchRequest responds in German', async () => {
+  const response = await invoke(envelope({ type: 'LaunchRequest' }));
+  assert.match(response.response.outputSpeech.ssml, /Parsec ist bereit/);
+  assert.equal(response.response.shouldEndSession, false);
+});
+
+test('German free-text search starts Echo playback using the Gateway ticket', async () => {
+  const response = await invoke(envelope({
+    type: 'IntentRequest',
+    intent: {
+      name: 'SearchAndPlayIntent',
+      confirmationStatus: 'NONE',
+      slots: { query: { name: 'query', value: 'kraftvoller Metal', confirmationStatus: 'NONE' } }
+    }
+  }));
+
+  const directive = response.response.directives[0];
+  assert.equal(directive.type, 'AudioPlayer.Play');
+  assert.equal(directive.playBehavior, 'REPLACE_ALL');
+  assert.equal(directive.audioItem.stream.url, 'https://music.example.test/api/v1/stream/ticket-1');
+  assert.match(response.response.outputSpeech.ssml, /Test Song/);
+  encodedToken = directive.audioItem.stream.token;
+
+  const searchCall = calls.find(call => call.url === '/api/v1/search/alexa');
+  assert.deepEqual(searchCall.body, { query: 'kraftvoller Metal' });
+  const startCall = calls.find(call => call.url === '/api/v1/alexa/playback/sessions');
+  assert.equal(startCall.headers.authorization, 'Bearer integration-test-token');
+  assert.equal(startCall.body.deviceId, 'echo-test');
+});
+
+test('SimilarMusicIntent adds a German similarity prompt before sending it to CLAP', async () => {
+  const response = await invoke(envelope({
+    type: 'IntentRequest',
+    intent: {
+      name: 'SimilarMusicIntent',
+      confirmationStatus: 'NONE',
+      slots: { query: { name: 'query', value: 'Daft Punk', confirmationStatus: 'NONE' } }
+    }
+  }));
+
+  assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+  const searchCalls = calls.filter(call => call.url === '/api/v1/search/alexa');
+  assert.deepEqual(searchCalls.at(-1).body, { query: 'Musik ähnlich wie Daft Punk' });
+});
+
+test('ListPlaylistsIntent reads playlist names from the Gateway', async () => {
+  const response = await invoke(envelope({
+    type: 'IntentRequest',
+    intent: { name: 'ListPlaylistsIntent', confirmationStatus: 'NONE', slots: {} }
+  }));
+  assert.match(response.response.outputSpeech.ssml, /Workout/);
+  const call = calls.filter(item => item.url === '/api/v1/playlists').at(-1);
+  assert.equal(call.method, 'GET');
+  assert.equal(call.headers.authorization, 'Bearer integration-test-token');
+});
+
+test('CreatePlaylistIntent creates a named playlist through the Gateway', async () => {
+  const response = await invoke(envelope({
+    type: 'IntentRequest',
+    intent: {
+      name: 'CreatePlaylistIntent',
+      confirmationStatus: 'NONE',
+      slots: { playlistName: { name: 'playlistName', value: 'Lauftraining', confirmationStatus: 'NONE' } }
+    }
+  }));
+  assert.match(response.response.outputSpeech.ssml, /Lauftraining angelegt/);
+  const call = calls.filter(item => item.url === '/api/v1/playlists' && item.method === 'POST').at(-1);
+  assert.deepEqual(call.body, { name: 'Lauftraining' });
+});
+
+test('PlayPlaylistIntent starts the selected playlist on the requesting Echo', async () => {
+  const response = await invoke(envelope({
+    type: 'IntentRequest',
+    intent: {
+      name: 'PlayPlaylistIntent',
+      confirmationStatus: 'NONE',
+      slots: { playlistName: { name: 'playlistName', value: 'Workout', confirmationStatus: 'NONE' } }
+    }
+  }));
+  assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+  assert.equal(response.response.directives[0].audioItem.stream.url, 'https://music.example.test/api/v1/stream/playlist-ticket');
+  assert.match(response.response.outputSpeech.ssml, /Playlist Workout/);
+  const call = calls.find(item => item.url === '/api/v1/alexa/playback/playlists/playlist-1');
+  assert.deepEqual(call.body, { deviceId: 'echo-test', alexaSessionId: 'alexa-session-test' });
+});
+
+test('AudioPlayer nearly-finished event queues the next Gateway item', async () => {
+  const response = await invoke(envelope({
+    type: 'AudioPlayer.PlaybackNearlyFinished',
+    token: encodedToken,
+    offsetInMilliseconds: 178000
+  }, false));
+
+  const directive = response.response.directives[0];
+  assert.equal(directive.type, 'AudioPlayer.Play');
+  assert.equal(directive.playBehavior, 'ENQUEUE');
+  assert.equal(directive.audioItem.stream.expectedPreviousToken, encodedToken);
+  assert.equal(directive.audioItem.stream.url, 'https://music.example.test/api/v1/stream/ticket-2');
+
+  const eventCall = calls.find(call => call.url === '/api/v1/alexa/playback/sessions/session-123/events');
+  assert.equal(eventCall.body.event, 'PlaybackNearlyFinished');
+  assert.equal(eventCall.body.playbackToken, 'gateway-token-1');
+  assert.equal(eventCall.body.offsetMs, 178000);
+});
+
+test('Pause command resolves the active session by Echo device', async () => {
+  const response = await invoke(envelope({
+    type: 'IntentRequest',
+    intent: { name: 'AMAZON.PauseIntent', confirmationStatus: 'NONE', slots: {} }
+  }));
+
+  assert.equal(response.response.directives[0].type, 'AudioPlayer.Stop');
+  assert.match(response.response.outputSpeech.ssml, /Pausiert/);
+  const activeCall = calls.find(call => call.url === '/api/v1/alexa/playback/sessions/active?deviceId=echo-test');
+  assert.equal(activeCall.headers.authorization, 'Bearer integration-test-token');
+  const commandCall = calls.find(call => call.url === '/api/v1/alexa/playback/sessions/session-123/commands');
+  assert.equal(commandCall.body.expectedVersion, 3);
+  assert.equal(commandCall.body.playbackToken, 'gateway-token-2');
+});

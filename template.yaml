@@ -1,0 +1,49 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Parsec German Alexa skill Lambda adapter
+
+Parameters:
+  ParsecGatewayBaseUrl:
+    Type: String
+    Default: https://vmd147195.contaboserver.net
+    Description: Public HTTPS origin of the Parsec Gateway
+  ParsecAlexaInternalToken:
+    Type: String
+    NoEcho: true
+    Description: Dedicated PARSEC_ALEXA_INTERNAL_TOKEN configured on the Gateway
+  AlexaSkillId:
+    Type: String
+    Description: Alexa skill ID used for Lambda invocation authorization and ASK SDK validation
+
+Resources:
+  ParsecAlexaSkillFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: parsec-alexa-skill
+      CodeUri: .
+      Handler: src/index.handler
+      Runtime: nodejs22.x
+      Architectures:
+        - x86_64
+      MemorySize: 256
+      Timeout: 10
+      Environment:
+        Variables:
+          PARSEC_GATEWAY_BASE_URL: !Ref ParsecGatewayBaseUrl
+          PARSEC_ALEXA_INTERNAL_TOKEN: !Ref ParsecAlexaInternalToken
+          ALEXA_SKILL_ID: !Ref AlexaSkillId
+      Policies:
+        - AWSLambdaBasicExecutionRole
+
+  AlexaSkillInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt ParsecAlexaSkillFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: alexa-appkit.amazon.com
+      EventSourceToken: !Ref AlexaSkillId
+
+Outputs:
+  ParsecAlexaSkillFunctionArn:
+    Description: Lambda ARN to configure as the Alexa skill endpoint
+    Value: !GetAtt ParsecAlexaSkillFunction.Arn
