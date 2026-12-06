@@ -12,7 +12,9 @@ function requestDiagnostics(handlerInput) {
 }
 
 function setCommandOutcome(handlerInput, outcome, details = {}) {
-  Object.assign(requestDiagnostics(handlerInput), { outcome, ...details });
+  const attributes = requestDiagnostics(handlerInput);
+  attributes.alexaDiagnostics = attributes.alexaDiagnostics || {};
+  Object.assign(attributes.alexaDiagnostics, { outcome, ...details });
 }
 
 function slotDiagnostics(slots = {}) {
