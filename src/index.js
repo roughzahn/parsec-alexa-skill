@@ -4,7 +4,74 @@ const Alexa = require('ask-sdk-core');
 const { createParsecClient } = require('./parsec-client');
 const { encodePlaybackToken, decodePlaybackToken } = require('./playback-token');
 
+
 const parsec = createParsecClient();
+
+function requestDiagnostics(handlerInput) {
+  return handlerInput.attributesManager.getRequestAttributes();
+}
+
+function setCommandOutcome(handlerInput, outcome, details = {}) {
+  const attributes = requestDiagnostics(handlerInput);
+  attributes.alexaDiagnostics = attributes.alexaDiagnostics || {};
+  Object.assign(attributes.alexaDiagnostics, { outcome, ...details });
+}
+
+function slotDiagnostics(slots = {}) {
+  return Object.fromEntries(Object.entries(slots).map(([name, slot]) => [name, {
+    value: slot?.value || null,
+    resolutions: (slot?.resolutions?.resolutionsPerAuthority || []).map(authority => ({
+      status: authority.status || null,
+      values: (authority.values || []).slice(0, 10).map(item => ({
+        name: item.value?.name || null,
+        id: item.value?.id || null
+      }))
+    }))
+  }]));
+}
+
+const AlexaDiagnosticsRequestInterceptor = {
+  process(handlerInput) {
+    const request = handlerInput.requestEnvelope.request || {};
+    const intent = request.intent || {};
+    const slots = intent.slots || {};
+    const recognizedText = Object.values(slots)
+      .map(slot => slot?.value)
+      .filter(Boolean)
+      .join(' ');
+    handlerInput.attributesManager.setRequestAttributes({
+      alexaDiagnostics: {
+        requestType: request.type || 'Unknown',
+        intentName: intent.name || null,
+        locale: request.locale || null,
+        slots: slotDiagnostics(slots),
+        recognizedText: recognizedText || null,
+        outcome: 'HANDLED'
+      }
+    });
+  }
+};
+
+const AlexaDiagnosticsResponseInterceptor = {
+  async process(handlerInput, response) {
+    const request = handlerInput.requestEnvelope.request || {};
+    if (request.type !== 'LaunchRequest' && request.type !== 'IntentRequest') return;
+    const attributes = requestDiagnostics(handlerInput);
+    const diagnostic = attributes.alexaDiagnostics || {};
+    const speech = response?.outputSpeech?.ssml || response?.outputSpeech?.text || null;
+    const event = {
+      ...diagnostic,
+      timestamp: request.timestamp || new Date().toISOString(),
+      responseSpeech: speech,
+      responseDirectives: (response?.directives || []).map(item => item.type).filter(Boolean)
+    };
+    try {
+      await parsec.recordAlexaCommand(event);
+    } catch (error) {
+      console.warn('Could not send Alexa command diagnostics:', error.message);
+    }
+  }
+};
 
 function deviceIdFrom(handlerInput) {
   return handlerInput.requestEnvelope.context?.System?.device?.deviceId || null;
@@ -56,6 +123,15 @@ async function searchAndPlay(handlerInput, query) {
   const search = await parsec.search(query);
   const results = Array.isArray(search?.results) ? search.results : [];
   const tracks = results.filter(item => item && item.trackId).slice(0, 20);
+  setCommandOutcome(handlerInput, tracks.length ? 'MATCHES_FOUND' : 'NO_RESULTS', {
+    effectiveQuery: query,
+    search: {
+      seconds: Number(search?.seconds || 0),
+      resultCount: results.length,
+      playbackQueueCount: tracks.length,
+      results: results.slice(0, 100)
+    }
+  });
 
   if (tracks.length === 0) {
     return speechResponse(handlerInput, 'Ich habe leider nichts Passendes gefunden.', false);
@@ -68,6 +144,7 @@ async function searchAndPlay(handlerInput, query) {
     tracks: tracks.map(item => ({ trackId: item.trackId }))
   });
 
+  setCommandOutcome(handlerInput, 'PLAYBACK_STARTED');
   const first = playback.audioItem;
   const title = first?.title || tracks[0].title || 'einen passenden Titel';
   const artist = first?.artist ? ` von ${first.artist}` : '';
@@ -91,7 +168,7 @@ const SearchAndPlayIntentHandler = {
   },
   async handle(handlerInput) {
     const query = handlerInput.requestEnvelope.request.intent.slots?.query?.value?.trim();
-    if (!query) return speechResponse(handlerInput, 'Was möchtest du hören?', false);
+    if (!query) { setCommandOutcome(handlerInput, 'MISSING_SLOT'); return speechResponse(handlerInput, 'Was möchtest du hören?', false); }
     return searchAndPlay(handlerInput, query);
   }
 };
@@ -103,7 +180,7 @@ const SimilarMusicIntentHandler = {
   },
   async handle(handlerInput) {
     const reference = handlerInput.requestEnvelope.request.intent.slots?.query?.value?.trim();
-    if (!reference) return speechResponse(handlerInput, 'Zu welchem Titel oder Künstler soll ich ähnliche Musik finden?', false);
+    if (!reference) { setCommandOutcome(handlerInput, 'MISSING_SLOT'); return speechResponse(handlerInput, 'Zu welchem Titel oder Künstler soll ich ähnliche Musik finden?', false); }
     return searchAndPlay(handlerInput, `Musik ähnlich wie ${reference}`);
   }
 };
@@ -295,6 +372,7 @@ const ErrorHandler = {
     return true;
   },
   handle(handlerInput, error) {
+    setCommandOutcome(handlerInput, 'ERROR', { error: error && error.message ? error.message : 'unknown error' });
     console.error('Parsec Alexa request failed:', error && error.message ? error.message : 'unknown error');
     if (Alexa.getRequestType(handlerInput.requestEnvelope)?.startsWith('AudioPlayer.') === true) {
       return handlerInput.responseBuilder.withShouldEndSession(true).getResponse();
@@ -304,6 +382,8 @@ const ErrorHandler = {
 };
 
 const builder = Alexa.SkillBuilders.custom()
+  .addRequestInterceptors(AlexaDiagnosticsRequestInterceptor)
+  .addResponseInterceptors(AlexaDiagnosticsResponseInterceptor)
   .addRequestHandlers(
     LaunchRequestHandler,
     SearchAndPlayIntentHandler,

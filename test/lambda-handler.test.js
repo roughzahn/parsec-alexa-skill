@@ -62,6 +62,11 @@ test.before(async () => {
     const body = await readJson(req);
     calls.push({ method: req.method, url: req.url, headers: req.headers, body });
 
+    if (req.url === '/api/v1/alexa/commands' && req.method === 'POST') {
+      assert.equal(req.headers.authorization, 'Bearer integration-test-token');
+      return sendJson(res, 202, { accepted: true });
+    }
+
     if (req.url === '/api/v1/search/alexa') {
       assert.equal(req.headers.authorization, 'Bearer integration-test-token');
       return sendJson(res, 200, {
@@ -193,6 +198,24 @@ test('German free-text search starts Echo playback using the Gateway ticket', as
   const startCall = calls.find(call => call.url === '/api/v1/alexa/playback/sessions');
   assert.equal(startCall.headers.authorization, 'Bearer integration-test-token');
   assert.equal(startCall.body.deviceId, 'echo-test');
+});
+
+test('Alexa diagnostics contain the recognized slot, effective query and ranked search results', async () => {
+  await invoke(envelope({
+    type: 'IntentRequest',
+    intent: {
+      name: 'SearchAndPlayIntent',
+      confirmationStatus: 'NONE',
+      slots: { query: { name: 'query', value: 'kraftvoller Metal', confirmationStatus: 'NONE' } }
+    }
+  }));
+
+  const diagnosticCall = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1);
+  assert.equal(diagnosticCall.body.intentName, 'SearchAndPlayIntent');
+  assert.equal(diagnosticCall.body.recognizedText, 'kraftvoller Metal');
+  assert.equal(diagnosticCall.body.effectiveQuery, 'kraftvoller Metal');
+  assert.equal(diagnosticCall.body.search.resultCount, 1);
+  assert.equal(diagnosticCall.body.search.results[0].title, 'Test Song');
 });
 
 test('SimilarMusicIntent adds a German similarity prompt before sending it to CLAP', async () => {
