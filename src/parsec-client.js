@@ -29,7 +29,7 @@ function createParsecClient(options = {}) {
       method,
       headers,
       body: requestOptions.body === undefined ? undefined : JSON.stringify(requestOptions.body),
-      signal: AbortSignal.timeout(timeoutMs)
+      signal: AbortSignal.timeout(requestOptions.timeoutMs || timeoutMs)
     });
 
     const text = await response.text();
@@ -55,6 +55,12 @@ function createParsecClient(options = {}) {
   return {
     search(query) {
       return request('/api/v1/search/alexa', { method: 'POST', auth: true, body: { query } });
+    },
+
+    recordAlexaCommand(event) {
+      return request('/api/v1/alexa/commands', {
+        method: 'POST', auth: true, body: event, timeoutMs: 1200
+      });
     },
 
     startPlayback(payload) {
