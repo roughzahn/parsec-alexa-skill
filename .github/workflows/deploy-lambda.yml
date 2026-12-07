@@ -49,6 +49,7 @@ jobs:
           : "${ALEXA_SKILL_ID:?Missing repository variable ALEXA_SKILL_ID}"
           sam build
           sam deploy --s3-bucket aws-sam-cli-managed-default-samclisourcebucket-6ubrdltuq3jw \
+            --no-resolve-s3 \
             --no-confirm-changeset --no-fail-on-empty-changeset \
             --parameter-overrides \
               "ParsecAlexaInternalToken=${PARSEC_ALEXA_INTERNAL_TOKEN}" \
