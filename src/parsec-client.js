@@ -3,10 +3,10 @@
 const DEFAULT_GATEWAY_URL = 'https://vmd147195.contaboserver.net';
 
 function createParsecClient(options = {}) {
-  const baseUrl = (options.baseUrl || process.env.PARSEC_GATEWAY_BASE_URL || DEFAULT_GATEWAY_URL).replace(/\/+$/, '');
+  const baseUrl = (options.baseUrl || process.env.PARSEC_GATEWAY_BASE_URL || DEFAULT_GATEWAY_URL).replace(/\\/+$/, '');
   const token = options.token || process.env.PARSEC_ALEXA_INTERNAL_TOKEN || '';
   const fetchImpl = options.fetchImpl || globalThis.fetch;
-  const timeoutMs = options.timeoutMs || 3500;
+  const timeoutMs = options.timeoutMs || 6000;
 
   if (typeof fetchImpl !== 'function') {
     throw new Error('This Node.js runtime does not provide fetch');
@@ -25,31 +25,50 @@ function createParsecClient(options = {}) {
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const response = await fetchImpl(`${baseUrl}${path}`, {
-      method,
-      headers,
-      body: requestOptions.body === undefined ? undefined : JSON.stringify(requestOptions.body),
-      signal: AbortSignal.timeout(requestOptions.timeoutMs || timeoutMs)
-    });
+    const startedAt = Date.now();
+    let status = null;
+    let failure = null;
 
-    const text = await response.text();
-    let payload = null;
-    if (text) {
-      try {
-        payload = JSON.parse(text);
-      } catch {
-        payload = { message: text.slice(0, 300) };
+    try {
+      const response = await fetchImpl(`${baseUrl}${path}`, {
+        method,
+        headers,
+        body: requestOptions.body === undefined ? undefined : JSON.stringify(requestOptions.body),
+        signal: AbortSignal.timeout(requestOptions.timeoutMs || timeoutMs)
+      });
+      status = response.status;
+
+      const text = await response.text();
+      let payload = null;
+      if (text) {
+        try {
+          payload = JSON.parse(text);
+        } catch {
+          payload = { message: text.slice(0, 300) };
+        }
       }
-    }
 
-    if (!response.ok) {
-      const message = payload && (payload.message || payload.error);
-      const error = new Error(`Parsec Gateway returned HTTP ${response.status}${message ? `: ${message}` : ''}`);
-      error.status = response.status;
+      if (!response.ok) {
+        const message = payload && (payload.message || payload.error);
+        const error = new Error(`Parsec Gateway returned HTTP ${response.status}${message ? `: ${message}` : ''}`);
+        error.status = response.status;
+        throw error;
+      }
+
+      return payload;
+    } catch (error) {
+      failure = error;
       throw error;
+    } finally {
+      // Log timings without query text, request bodies, credentials, or query-string values.
+      const safePath = path.split('?')[0]
+        .replace(/\\/playback\\/sessions\\/[^/]+/g, '/playback/sessions/:id')
+        .replace(/\\/playlists\\/[^/]+/g, '/playlists/:id');
+      const detail = failure
+        ? ` error=${String(failure.name || 'Error')}: ${String(failure.message || 'unknown').replace(/[\\r\\n"]/g, ' ')}`
+        : '';
+      console.info(`[Parsec HTTP] ${method} ${safePath} durationMs=${Date.now() - startedAt} status=${status ?? 'ERR'}${detail}`);
     }
-
-    return payload;
   }
 
   return {
