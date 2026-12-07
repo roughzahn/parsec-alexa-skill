@@ -121,7 +121,7 @@ test('Gateway requests log elapsed time and HTTP status without logging query te
   }
 
   assert.equal(messages.length, 1);
-  assert.match(messages[0], /\\[Parsec HTTP\\] POST \\/api\\/v1\\/search\\/alexa durationMs=\\d+ status=200/);
+  assert.match(messages[0], /\[Parsec HTTP\] POST \/api\/v1\/search\/alexa durationMs=\d+ status=200/);
   assert.doesNotMatch(messages[0], /private search phrase|test-secret/);
 });
 
@@ -145,6 +145,6 @@ test('aborted Gateway requests log their duration and timeout error', async () =
   }
 
   assert.equal(messages.length, 1);
-  assert.match(messages[0], /durationMs=\\d+ status=ERR error=TimeoutError: The operation was aborted due to timeout/);
+  assert.match(messages[0], /durationMs=\d+ status=ERR error=TimeoutError: The operation was aborted due to timeout/);
   assert.doesNotMatch(messages[0], /metal|test-secret/);
 });
