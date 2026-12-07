@@ -102,3 +102,49 @@ test('Gateway errors are surfaced without exposing request credentials', async (
     /HTTP 401: Invalid Alexa integration credentials/
   );
 });
+
+test('Gateway requests log elapsed time and HTTP status without logging query text', async () => {
+  const originalInfo = console.info;
+  const messages = [];
+  console.info = message => messages.push(message);
+
+  try {
+    const client = createParsecClient({
+      baseUrl: 'https://gateway.example',
+      token: 'test-secret',
+      fetchImpl: async () => response({ results: [] })
+    });
+
+    await client.search('private search phrase');
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /\[Parsec HTTP\] POST \/api\/v1\/search\/alexa durationMs=\d+ status=200/);
+  assert.doesNotMatch(messages[0], /private search phrase|test-secret/);
+});
+
+test('aborted Gateway requests log their duration and timeout error', async () => {
+  const originalInfo = console.info;
+  const messages = [];
+  console.info = message => messages.push(message);
+
+  try {
+    const client = createParsecClient({
+      baseUrl: 'https://gateway.example',
+      token: 'test-secret',
+      fetchImpl: async () => {
+        throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      }
+    });
+
+    await assert.rejects(client.search('metal'), /aborted due to timeout/);
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /durationMs=\d+ status=ERR error=TimeoutError: The operation was aborted due to timeout/);
+  assert.doesNotMatch(messages[0], /metal|test-secret/);
+});
