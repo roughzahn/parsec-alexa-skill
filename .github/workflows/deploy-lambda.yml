@@ -1,0 +1,54 @@
+name: Deploy Lambda
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: parsec-alexa-lambda-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Parsec Alexa Lambda
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and run tests
+        run: |
+          npm ci
+          npm test
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::376683749703:role/ParsecAlexaGitHubDeployRole
+          role-session-name: GitHubActions-ParsecAlexaDeploy
+          aws-region: eu-west-1
+
+      - name: Set up AWS SAM
+        uses: aws-actions/setup-sam@v2
+
+      - name: Build and deploy
+        env:
+          PARSEC_ALEXA_INTERNAL_TOKEN: ${{ secrets.PARSEC_ALEXA_INTERNAL_TOKEN }}
+          ALEXA_SKILL_ID: ${{ vars.ALEXA_SKILL_ID }}
+        run: |
+          : "${PARSEC_ALEXA_INTERNAL_TOKEN:?Missing repository secret PARSEC_ALEXA_INTERNAL_TOKEN}"
+          : "${ALEXA_SKILL_ID:?Missing repository variable ALEXA_SKILL_ID}"
+          sam build
+          sam deploy --no-confirm-changeset --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              "ParsecAlexaInternalToken=${PARSEC_ALEXA_INTERNAL_TOKEN}" \
+              "AlexaSkillId=${ALEXA_SKILL_ID}"
