@@ -3,7 +3,7 @@
 const DEFAULT_GATEWAY_URL = 'https://vmd147195.contaboserver.net';
 
 function createParsecClient(options = {}) {
-  const baseUrl = (options.baseUrl || process.env.PARSEC_GATEWAY_BASE_URL || DEFAULT_GATEWAY_URL).replace(/\\/+$/, '');
+  const baseUrl = (options.baseUrl || process.env.PARSEC_GATEWAY_BASE_URL || DEFAULT_GATEWAY_URL).replace(/\/+$/, '');
   const token = options.token || process.env.PARSEC_ALEXA_INTERNAL_TOKEN || '';
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const timeoutMs = options.timeoutMs || 6000;
@@ -22,7 +22,7 @@ function createParsecClient(options = {}) {
 
     if (requestOptions.auth) {
       if (!token) throw new Error('Parsec Alexa integration token is not configured');
-      headers.Authorization = `Bearer ${token}`;
+      headers.Authorization = 'Bearer ' + token;
     }
 
     const startedAt = Date.now();
@@ -30,7 +30,7 @@ function createParsecClient(options = {}) {
     let failure = null;
 
     try {
-      const response = await fetchImpl(`${baseUrl}${path}`, {
+      const response = await fetchImpl(baseUrl + path, {
         method,
         headers,
         body: requestOptions.body === undefined ? undefined : JSON.stringify(requestOptions.body),
@@ -50,7 +50,7 @@ function createParsecClient(options = {}) {
 
       if (!response.ok) {
         const message = payload && (payload.message || payload.error);
-        const error = new Error(`Parsec Gateway returned HTTP ${response.status}${message ? `: ${message}` : ''}`);
+        const error = new Error('Parsec Gateway returned HTTP ' + response.status + (message ? ': ' + message : ''));
         error.status = response.status;
         throw error;
       }
@@ -62,12 +62,12 @@ function createParsecClient(options = {}) {
     } finally {
       // Log timings without query text, request bodies, credentials, or query-string values.
       const safePath = path.split('?')[0]
-        .replace(/\\/playback\\/sessions\\/[^/]+/g, '/playback/sessions/:id')
-        .replace(/\\/playlists\\/[^/]+/g, '/playlists/:id');
+        .replace(/\/playback\/sessions\/[^/]+/g, '/playback/sessions/:id')
+        .replace(/\/playlists\/[^/]+/g, '/playlists/:id');
       const detail = failure
-        ? ` error=${String(failure.name || 'Error')}: ${String(failure.message || 'unknown').replace(/[\\r\\n"]/g, ' ')}`
+        ? ' error=' + String(failure.name || 'Error') + ': ' + String(failure.message || 'unknown').replace(/[\r\n"]/g, ' ')
         : '';
-      console.info(`[Parsec HTTP] ${method} ${safePath} durationMs=${Date.now() - startedAt} status=${status ?? 'ERR'}${detail}`);
+      console.info('[Parsec HTTP] ' + method + ' ' + safePath + ' durationMs=' + (Date.now() - startedAt) + ' status=' + (status ?? 'ERR') + detail);
     }
   }
 
@@ -91,7 +91,7 @@ function createParsecClient(options = {}) {
     },
 
     startPlaylist(playlistId, payload) {
-      return request(`/api/v1/alexa/playback/playlists/${encodeURIComponent(playlistId)}`, {
+      return request('/api/v1/alexa/playback/playlists/' + encodeURIComponent(playlistId), {
         method: 'POST',
         auth: true,
         body: payload
@@ -100,7 +100,7 @@ function createParsecClient(options = {}) {
 
     getPlaybackSession(sessionId, deviceId) {
       const query = new URLSearchParams({ deviceId });
-      return request(`/api/v1/alexa/playback/sessions/${encodeURIComponent(sessionId)}?${query}`, {
+      return request('/api/v1/alexa/playback/sessions/' + encodeURIComponent(sessionId) + '?' + query, {
         auth: true
       });
     },
@@ -108,7 +108,7 @@ function createParsecClient(options = {}) {
     async getActivePlaybackSession(deviceId) {
       const query = new URLSearchParams({ deviceId });
       try {
-        return await request(`/api/v1/alexa/playback/sessions/active?${query}`, { auth: true });
+        return await request('/api/v1/alexa/playback/sessions/active?' + query, { auth: true });
       } catch (error) {
         if (error.status === 404) return null;
         throw error;
@@ -116,7 +116,7 @@ function createParsecClient(options = {}) {
     },
 
     sendPlaybackCommand(sessionId, payload) {
-      return request(`/api/v1/alexa/playback/sessions/${encodeURIComponent(sessionId)}/commands`, {
+      return request('/api/v1/alexa/playback/sessions/' + encodeURIComponent(sessionId) + '/commands', {
         method: 'POST',
         auth: true,
         body: payload
@@ -124,7 +124,7 @@ function createParsecClient(options = {}) {
     },
 
     sendPlaybackEvent(sessionId, payload) {
-      return request(`/api/v1/alexa/playback/sessions/${encodeURIComponent(sessionId)}/events`, {
+      return request('/api/v1/alexa/playback/sessions/' + encodeURIComponent(sessionId) + '/events', {
         method: 'POST',
         auth: true,
         body: payload
@@ -140,7 +140,7 @@ function createParsecClient(options = {}) {
     },
 
     addPlaylistEntries(playlistId, trackIds) {
-      return request(`/api/v1/playlists/${encodeURIComponent(playlistId)}/entries`, {
+      return request('/api/v1/playlists/' + encodeURIComponent(playlistId) + '/entries', {
         method: 'POST',
         auth: true,
         body: { entries: trackIds.map(trackId => ({ trackId })) }
