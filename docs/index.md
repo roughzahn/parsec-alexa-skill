@@ -2,7 +2,7 @@
 
 **Stand: 8. Dezember 2026**
 
-Parsec Media ist eine private Alexa-Skill-Integration, die Sprachbefehle zur Musikwiedergabe an einen vom Betreiber konfigurierten Parsec-Dienst weiterleitet. Diese Hinweise beschreiben, welche Daten bei der Nutzung der Skill durch die Skill-Integration verarbeitet werden. Die Datenverarbeitung durch Amazon Alexa selbst unterliegt zusätzlich den Datenschutzhinweisen und Einstellungen von Amazon.
+Parsec Media ist eine private Alexa-Skill-Integration, die Sprachbefehle zur Musikwiedergabe an einen vom Betreiber konfigurierten Parsec-Dienst weiterleitet. Diese Hinweise beschreiben, welche Daten bei der Nutzung des Skills durch die Skill-Integration verarbeitet werden. Die Datenverarbeitung durch Amazon Alexa selbst unterliegt zusätzlich den Datenschutzhinweisen und Einstellungen von Amazon.
 
 ## 1. Verantwortlichkeit und Kontakt
 
@@ -18,9 +18,9 @@ Bei einer Anfrage an Parsec Media können insbesondere folgende Informationen ve
 - **Alexa-Anfrageinformationen:** Intent, erkannte Eingabefelder (Slots), Spracheinstellung und Zeitstempel.
 - **Geräte- und Sitzungskennungen:** eine von Alexa bereitgestellte Echo-Gerätekennung sowie Sitzungs- oder Wiedergabekennungen. Sie werden benötigt, um Wiedergabe und Warteschlange dem richtigen Echo-Gerät zuzuordnen.
 - **Wiedergabeinformationen:** angeforderte Titel, Künstler, Playlist-Aktionen und Statusereignisse wie Start, Pause, Fortsetzen oder Stoppen.
-- **Diagnoseinformationen:** unter anderem erkannter Befehl, Ergebnisstatus und die von Parsec zurückgegebenen Suchtreffer. Diese Informationen helfen dabei, Fehler und unerwartetes Verhalten der Skill zu untersuchen.
+- **Diagnoseinformationen:** unter anderem erkannter Befehl, Ergebnisstatus und die von Parsec zurückgegebenen Suchtreffer. Diese Informationen helfen dabei, Fehler und unerwartetes Verhalten des Skills zu untersuchen.
 
-Die Skill benötigt keinen Zugriff auf das Amazon-Passwort. Sie verarbeitet auch keine Zahlungsdaten.
+Der Skill benötigt keinen Zugriff auf das Amazon-Passwort. Er verarbeitet auch keine Zahlungsdaten.
 
 ## 3. Zweck der Verarbeitung
 
@@ -36,23 +36,23 @@ Die Daten werden ausschließlich verwendet, um:
 
 Die Verarbeitung erfolgt über folgende Dienste:
 
-- **Amazon Alexa:** nimmt Sprachbefehle entgegen und stellt der Skill die von Alexa erkannten Anfrageinformationen bereit. Amazon verarbeitet Sprache und Alexa-Kontodaten nach den eigenen Datenschutzbestimmungen.
+- **Amazon Alexa:** nimmt Sprachbefehle entgegen und stellt dem Skill die von Alexa erkannten Anfrageinformationen bereit. Amazon verarbeitet Sprache und Alexa-Kontodaten nach den eigenen Datenschutzbestimmungen.
 - **AWS Lambda (Region eu-west-1, Irland):** führt den kleinen Skill-Adapter aus und leitet erforderliche Anfragen an das konfigurierte Parsec Gateway weiter.
 - **Parsec Gateway:** verarbeitet Suchanfragen, Wiedergabesitzungen, Playlist-Aktionen und Diagnoseereignisse auf der vom Betreiber verwalteten Server-Infrastruktur.
 
-Die Skill leitet Audiostreams nicht über AWS Lambda. Das Echo-Gerät ruft die kurzlebige Stream-Adresse direkt beim Parsec Gateway ab.
+Der Skill leitet Audiostreams nicht über AWS Lambda. Das Echo-Gerät ruft die kurzlebige Stream-Adresse direkt beim Parsec Gateway ab.
 
 ## 5. Speicherung und Aufbewahrung
 
-Die Skill übermittelt Diagnoseereignisse an das Parsec Gateway. Dazu können erkannte Befehle, Suchtreffer, Wiedergabeinformationen und Zeitstempel gehören. Die Speicherung und Löschung dieser Daten richtet sich nach der Konfiguration und den Aufbewahrungsregeln des jeweiligen Parsec-Dienstes.
+Der Skill übermittelt Diagnoseereignisse an das Parsec Gateway. Dazu können erkannte Befehle, Suchtreffer, Wiedergabeinformationen und Zeitstempel gehören. Die Speicherung und Löschung dieser Daten richtet sich nach der Konfiguration und den Aufbewahrungsregeln des jeweiligen Parsec-Dienstes.
 
 AWS Lambda schreibt technische Ausführungs- und Fehlerprotokolle in AWS CloudWatch. Die Aufbewahrungsdauer dieser Protokolle hängt von der AWS-Konfiguration des Betreibers ab.
 
-Die Skill selbst betreibt keine separate Nutzer-Datenbank und legt kein eigenes Nutzerkonto an.
+Der Skill selbst betreibt keine separate Nutzer-Datenbank und legt kein eigenes Nutzerkonto an.
 
 ## 6. Weitergabe und Werbung
 
-Die Daten werden nicht verkauft und nicht für personalisierte Werbung durch den Parsec-Skill verwendet. Eine Übermittlung an Amazon, AWS und das konfigurierte Parsec Gateway erfolgt nur im beschriebenen Umfang, der für den Betrieb der Skill und die technische Fehleranalyse erforderlich ist.
+Die Daten werden nicht verkauft und nicht für personalisierte Werbung durch den Parsec-Skill verwendet. Eine Übermittlung an Amazon, AWS und das konfigurierte Parsec Gateway erfolgt nur im beschriebenen Umfang, der für den Betrieb des Skills und die technische Fehleranalyse erforderlich ist.
 
 ## 7. Sicherheit
 
