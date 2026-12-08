@@ -30,6 +30,26 @@ test('search sends the free-text query to the Gateway', async () => {
   assert.equal(captured.options.headers.Authorization, 'Bearer test-secret');
 });
 
+test('random library playback uses the dedicated Alexa bearer token', async () => {
+  let captured;
+  const client = createParsecClient({
+    baseUrl: 'https://gateway.example',
+    token: 'test-secret',
+    fetchImpl: async (url, options) => {
+      captured = { url, options };
+      return response({ sessionId: 'random-session' }, 201);
+    }
+  });
+
+  await client.startRandomPlayback({ deviceId: 'echo-1', alexaSessionId: 'alexa-session-1' });
+  assert.equal(captured.url, 'https://gateway.example/api/v1/alexa/playback/random');
+  assert.equal(captured.options.method, 'POST');
+  assert.equal(captured.options.headers.Authorization, 'Bearer test-secret');
+  assert.deepEqual(JSON.parse(captured.options.body), {
+    deviceId: 'echo-1', alexaSessionId: 'alexa-session-1'
+  });
+});
+
 test('playback calls use the dedicated Alexa bearer token', async () => {
   let captured;
   const client = createParsecClient({

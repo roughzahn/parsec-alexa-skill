@@ -82,6 +82,12 @@ function createParsecClient(options = {}) {
       });
     },
 
+    startRandomPlayback(payload) {
+      return request('/api/v1/alexa/playback/random', {
+        method: 'POST', auth: true, body: payload
+      });
+    },
+
     startPlayback(payload) {
       return request('/api/v1/alexa/playback/sessions', {
         method: 'POST',

@@ -84,6 +84,23 @@ test.before(async () => {
       });
     }
 
+    if (req.url === '/api/v1/alexa/playback/random' && req.method === 'POST') {
+      assert.equal(req.headers.authorization, 'Bearer integration-test-token');
+      return sendJson(res, 201, {
+        sessionId: 'session-random',
+        state: 'PENDING',
+        currentIndex: 0,
+        queue: [{ title: 'Random Song', artist: 'Random Artist' }],
+        audioItem: {
+          title: 'Random Song',
+          artist: 'Random Artist',
+          url: 'https://music.example.test/api/v1/stream/random-ticket',
+          token: 'random-gateway-token',
+          offsetInMilliseconds: 0
+        }
+      });
+    }
+
     if (req.url === '/api/v1/alexa/playback/sessions' && req.method === 'POST') {
       return sendJson(res, 201, {
         sessionId: 'session-123',
@@ -145,6 +162,8 @@ test.before(async () => {
         state: 'PLAYING',
         version: 3,
         playbackToken: 'gateway-token-2',
+        currentIndex: 0,
+        queue: [{ title: 'Now Playing Song', artist: 'Now Playing Artist', album: 'Album' }],
         offsetMs: 1200
       });
     }
@@ -170,10 +189,13 @@ test.after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
 });
 
-test('LaunchRequest responds in German', async () => {
+test('LaunchRequest starts a random library queue immediately', async () => {
   const response = await invoke(envelope({ type: 'LaunchRequest' }));
-  assert.match(response.response.outputSpeech.ssml, /Parsec ist bereit/);
-  assert.equal(response.response.shouldEndSession, false);
+  assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+  assert.equal(response.response.directives[0].audioItem.stream.url, 'https://music.example.test/api/v1/stream/random-ticket');
+  assert.match(response.response.outputSpeech.ssml, /Random Song/);
+  const call = calls.find(item => item.url === '/api/v1/alexa/playback/random');
+  assert.deepEqual(call.body, { deviceId: 'echo-test', alexaSessionId: 'alexa-session-test' });
 });
 
 test('German free-text search starts Echo playback using the Gateway ticket', async () => {
@@ -216,6 +238,20 @@ test('Alexa diagnostics contain the recognized slot, effective query and ranked 
   assert.equal(diagnosticCall.body.effectiveQuery, 'kraftvoller Metal');
   assert.equal(diagnosticCall.body.search.resultCount, 1);
   assert.equal(diagnosticCall.body.search.results[0].title, 'Test Song');
+});
+
+test('NowPlayingIntent reports the current title and artist without changing playback', async () => {
+  const commandCallsBefore = calls.filter(item => item.url.endsWith('/sessions/session-123/commands')).length;
+  const response = await invoke(envelope({
+    type: 'IntentRequest',
+    intent: { name: 'NowPlayingIntent', confirmationStatus: 'NONE', slots: {} }
+  }));
+
+  assert.match(response.response.outputSpeech.ssml, /Now Playing Song/);
+  assert.match(response.response.outputSpeech.ssml, /Now Playing Artist/);
+  assert.equal(response.response.directives, undefined);
+  assert.equal(response.response.shouldEndSession, false);
+  assert.equal(calls.filter(item => item.url.endsWith('/sessions/session-123/commands')).length, commandCallsBefore);
 });
 
 test('SimilarMusicIntent adds a German similarity prompt before sending it to CLAP', async () => {

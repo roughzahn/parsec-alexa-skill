@@ -152,12 +152,65 @@ async function searchAndPlay(handlerInput, query) {
   return playResponse(handlerInput, playback);
 }
 
+async function startRandomAndPlay(handlerInput) {
+  const deviceId = deviceIdFrom(handlerInput);
+  if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
+
+  const playback = await parsec.startRandomPlayback({
+    deviceId,
+    alexaSessionId: handlerInput.requestEnvelope.session?.sessionId || handlerInput.requestEnvelope.request.requestId
+  });
+  setCommandOutcome(handlerInput, 'RANDOM_PLAYBACK_STARTED', {
+    playbackQueueCount: Number(playback?.queue?.length || playback?.queueSize || 0)
+  });
+  const first = playback.audioItem;
+  const title = first?.title || 'einen zufälligen Titel';
+  const artist = first?.artist ? ` von ${first.artist}` : '';
+  handlerInput.responseBuilder.speak(`Ich habe etwas für dich ausgewählt: ${title}${artist}.`);
+  return playResponse(handlerInput, playback);
+}
+
+const NowPlayingIntentHandler = {
+  canHandle(handlerInput) {
+    return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
+      && Alexa.getIntentName(handlerInput.requestEnvelope) === 'NowPlayingIntent';
+  },
+  async handle(handlerInput) {
+    const deviceId = deviceIdFrom(handlerInput);
+    if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
+
+    const current = await parsec.getActivePlaybackSession(deviceId);
+    if (!current || !Array.isArray(current.queue) || !current.queue[current.currentIndex]
+        || !['PLAYING', 'PENDING', 'PAUSED'].includes(current.state)) {
+      setCommandOutcome(handlerInput, 'NOTHING_PLAYING');
+      return speechResponse(handlerInput, 'Aktuell wird nichts abgespielt.', false);
+    }
+
+    const track = current.queue[current.currentIndex];
+    const title = track.title || 'Ein Titel ohne Namen';
+    const artist = track.artist ? ` von ${track.artist}` : '';
+    setCommandOutcome(handlerInput, 'NOW_PLAYING_REPORTED', {
+      playbackState: current.state,
+      currentTrackTitle: track.title || null,
+      currentTrackArtist: track.artist || null
+    });
+
+    if (current.state === 'PAUSED') {
+      return speechResponse(handlerInput, `Die Wiedergabe ist pausiert. Zuletzt lief ${title}${artist}.`, false);
+    }
+    if (current.state === 'PENDING') {
+      return speechResponse(handlerInput, `Ich starte gerade ${title}${artist}.`, false);
+    }
+    return speechResponse(handlerInput, `Aktuell läuft ${title}${artist}.`, false);
+  }
+};
+
 const LaunchRequestHandler = {
   canHandle(handlerInput) {
     return Alexa.getRequestType(handlerInput.requestEnvelope) === 'LaunchRequest';
   },
-  handle(handlerInput) {
-    return speechResponse(handlerInput, 'Parsec ist bereit. Was möchtest du hören?', false);
+  async handle(handlerInput) {
+    return startRandomAndPlay(handlerInput);
   }
 };
 
@@ -387,6 +440,7 @@ const builder = Alexa.SkillBuilders.custom()
   .addRequestHandlers(
     LaunchRequestHandler,
     SearchAndPlayIntentHandler,
+    NowPlayingIntentHandler,
     SimilarMusicIntentHandler,
     ListPlaylistsIntentHandler,
     CreatePlaylistIntentHandler,
