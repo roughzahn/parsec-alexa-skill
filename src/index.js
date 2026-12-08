@@ -220,7 +220,11 @@ const SearchAndPlayIntentHandler = {
       && Alexa.getIntentName(handlerInput.requestEnvelope) === 'SearchAndPlayIntent';
   },
   async handle(handlerInput) {
-    const query = handlerInput.requestEnvelope.request.intent.slots?.query?.value?.trim();
+    const rawQuery = handlerInput.requestEnvelope.request.intent.slots?.query?.value?.trim();
+    if (!rawQuery) { setCommandOutcome(handlerInput, 'MISSING_SLOT'); return speechResponse(handlerInput, 'Was möchtest du hören?', false); }
+    // Alexa's AMAZON.SearchQuery slot may include conversational filler from the utterance.
+    // Keep the diagnostic's recognizedText untouched, but send the actual music query to CLAP.
+    const query = rawQuery.replace(/^etwas\s+/i, '').trim();
     if (!query) { setCommandOutcome(handlerInput, 'MISSING_SLOT'); return speechResponse(handlerInput, 'Was möchtest du hören?', false); }
     return searchAndPlay(handlerInput, query);
   }
