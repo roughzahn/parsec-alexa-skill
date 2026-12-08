@@ -2,11 +2,11 @@
 
 **Stand: 8. Dezember 2026**
 
-Parsec Media ist eine private Alexa-Skill-Integration für eine selbst betriebene Parsec-Musikbibliothek. Diese Hinweise beschreiben, welche Daten bei der Nutzung der Skill durch die Skill-Integration verarbeitet werden. Die Datenverarbeitung durch Amazon Alexa selbst unterliegt zusätzlich den Datenschutzhinweisen und Einstellungen von Amazon.
+Parsec Media ist eine private Alexa-Skill-Integration, die Sprachbefehle zur Musikwiedergabe an einen vom Betreiber konfigurierten Parsec-Dienst weiterleitet. Diese Hinweise beschreiben, welche Daten bei der Nutzung der Skill durch die Skill-Integration verarbeitet werden. Die Datenverarbeitung durch Amazon Alexa selbst unterliegt zusätzlich den Datenschutzhinweisen und Einstellungen von Amazon.
 
 ## 1. Verantwortlichkeit und Kontakt
 
-Parsec Media ist für die private Nutzung mit einer selbst betriebenen Parsec-Installation vorgesehen. Verantwortlich für die Verarbeitung auf der Parsec-Seite ist der Betreiber dieser Parsec-Installation.
+Parsec Media ist für die private Nutzung vorgesehen. Verantwortlich für die Verarbeitung auf der Parsec-Seite ist der Betreiber des konfigurierten Parsec-Dienstes.
 
 Für Fragen zur Verarbeitung durch den Parsec-Skill kann der Projektbetreiber über sein [GitHub-Profil](https://github.com/roughzahn) kontaktiert werden.
 
@@ -28,7 +28,7 @@ Die Daten werden ausschließlich verwendet, um:
 
 - Sprachbefehle zu verstehen und Musiksuchen an Parsec weiterzugeben,
 - die Wiedergabe auf dem angesprochenen Echo-Gerät zu starten und zu steuern,
-- Playlists auf der Parsec-Installation aufzulisten, anzulegen oder abzuspielen,
+- Playlists auf dem Parsec-Dienst aufzulisten, anzulegen oder abzuspielen,
 - den aktuell wiedergegebenen Titel zu ermitteln und
 - technische Fehler zu diagnostizieren.
 
@@ -38,13 +38,13 @@ Die Verarbeitung erfolgt über folgende Dienste:
 
 - **Amazon Alexa:** nimmt Sprachbefehle entgegen und stellt der Skill die von Alexa erkannten Anfrageinformationen bereit. Amazon verarbeitet Sprache und Alexa-Kontodaten nach den eigenen Datenschutzbestimmungen.
 - **AWS Lambda (Region eu-west-1, Irland):** führt den kleinen Skill-Adapter aus und leitet erforderliche Anfragen an das konfigurierte Parsec Gateway weiter.
-- **Parsec Gateway:** verarbeitet Suchanfragen, Wiedergabesitzungen, Playlist-Aktionen und Diagnoseereignisse auf der vom Betreiber selbst verwalteten Server-Infrastruktur.
+- **Parsec Gateway:** verarbeitet Suchanfragen, Wiedergabesitzungen, Playlist-Aktionen und Diagnoseereignisse auf der vom Betreiber verwalteten Server-Infrastruktur.
 
 Die Skill leitet Audiostreams nicht über AWS Lambda. Das Echo-Gerät ruft die kurzlebige Stream-Adresse direkt beim Parsec Gateway ab.
 
 ## 5. Speicherung und Aufbewahrung
 
-Die Skill übermittelt Diagnoseereignisse an das Parsec Gateway. Dazu können erkannte Befehle, Suchtreffer, Wiedergabeinformationen und Zeitstempel gehören. Die Speicherung und Löschung dieser Daten richtet sich nach der Konfiguration und den Aufbewahrungsregeln der jeweiligen Parsec-Installation.
+Die Skill übermittelt Diagnoseereignisse an das Parsec Gateway. Dazu können erkannte Befehle, Suchtreffer, Wiedergabeinformationen und Zeitstempel gehören. Die Speicherung und Löschung dieser Daten richtet sich nach der Konfiguration und den Aufbewahrungsregeln des jeweiligen Parsec-Dienstes.
 
 AWS Lambda schreibt technische Ausführungs- und Fehlerprotokolle in AWS CloudWatch. Die Aufbewahrungsdauer dieser Protokolle hängt von der AWS-Konfiguration des Betreibers ab.
 
@@ -60,8 +60,8 @@ Die Kommunikation zwischen Skill, AWS und Parsec Gateway erfolgt über HTTPS. Di
 
 ## 8. Rechte und Anfragen
 
-Für Auskunfts-, Berichtigungs- oder Löschanfragen zu Daten, die auf der Parsec-Installation verarbeitet werden, wende dich bitte an den Betreiber dieser Installation. Für Daten, die Amazon im Rahmen von Alexa verarbeitet, nutze bitte die Datenschutz- und Kontoeinstellungen sowie die Datenschutzinformationen von Amazon.
+Für Auskunfts-, Berichtigungs- oder Löschanfragen zu Daten, die auf dem Parsec-Dienst verarbeitet werden, wende dich bitte an dessen Betreiber. Für Daten, die Amazon im Rahmen von Alexa verarbeitet, nutze bitte die Datenschutz- und Kontoeinstellungen sowie die Datenschutzinformationen von Amazon.
 
 ---
 
-Diese Hinweise beziehen sich auf die Parsec Media Skill-Integration. Sie ersetzen nicht die Datenschutzhinweise von Amazon oder die Informationen des Betreibers der jeweiligen Parsec-Installation.
+Diese Hinweise beziehen sich auf die Parsec Media Skill-Integration. Sie ersetzen nicht die Datenschutzhinweise von Amazon oder die Informationen des Betreibers des jeweiligen Parsec-Dienstes.
