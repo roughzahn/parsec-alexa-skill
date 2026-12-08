@@ -101,7 +101,7 @@ async function main() {
     method: 'PUT',
     body: JSON.stringify({
       description: 'Parsec Media interaction model deployed by GitHub Actions',
-      version: interactionModel
+      interactionModel
     })
   });
 
