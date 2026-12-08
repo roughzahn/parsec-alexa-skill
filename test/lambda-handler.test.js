@@ -241,6 +241,7 @@ test('Alexa diagnostics contain the recognized slot, effective query and ranked 
 });
 
 test('NowPlayingIntent reports the current title and artist without changing playback', async () => {
+  const commandCallsBefore = calls.filter(item => item.url.endsWith('/commands')).length;
   const response = await invoke(envelope({
     type: 'IntentRequest',
     intent: { name: 'NowPlayingIntent', confirmationStatus: 'NONE', slots: {} }
@@ -250,7 +251,7 @@ test('NowPlayingIntent reports the current title and artist without changing pla
   assert.match(response.response.outputSpeech.ssml, /Now Playing Artist/);
   assert.equal(response.response.directives, undefined);
   assert.equal(response.response.shouldEndSession, false);
-  assert.equal(calls.filter(item => item.url.endsWith('/commands')).length, 0);
+  assert.equal(calls.filter(item => item.url.endsWith('/commands')).length, commandCallsBefore);
 });
 
 test('SimilarMusicIntent adds a German similarity prompt before sending it to CLAP', async () => {
