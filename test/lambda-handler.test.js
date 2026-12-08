@@ -222,6 +222,23 @@ test('German free-text search starts Echo playback using the Gateway ticket', as
   assert.equal(startCall.body.deviceId, 'echo-test');
 });
 
+test('SearchAndPlayIntent strips the filler word etwas before sending the query to CLAP', async () => {
+  await invoke(envelope({
+    type: 'IntentRequest',
+    intent: {
+      name: 'SearchAndPlayIntent',
+      confirmationStatus: 'NONE',
+      slots: { query: { name: 'query', value: 'etwas drum and bass', confirmationStatus: 'NONE' } }
+    }
+  }));
+
+  const diagnosticCall = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1);
+  const searchCall = calls.filter(call => call.url === '/api/v1/search/alexa').at(-1);
+  assert.equal(diagnosticCall.body.recognizedText, 'etwas drum and bass');
+  assert.equal(diagnosticCall.body.effectiveQuery, 'drum and bass');
+  assert.deepEqual(searchCall.body, { query: 'drum and bass' });
+});
+
 test('Alexa diagnostics contain the recognized slot, effective query and ranked search results', async () => {
   await invoke(envelope({
     type: 'IntentRequest',

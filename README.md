@@ -31,6 +31,17 @@ Do not commit the integration token or AWS credentials.
 
 The SAM template deploys one small Lambda function in `eu-west-1` with 256 MB memory. It does not create an API Gateway, NAT gateway, database or always-on compute service.
 
+The manual GitHub Actions deployment also publishes the `de-DE` interaction model to the Alexa **development** stage and waits for Amazon's model build to succeed before deploying Lambda. The interaction model is managed from `skill-package/interactionModels/custom/de-DE.json`; no separate Developer Console build is required for development testing.
+
+The Alexa model deployment requires these GitHub repository settings:
+
+- Variable `ALEXA_SKILL_ID`: the skill ID already used by the Lambda deployment.
+- Secret `ALEXA_LWA_CLIENT_ID`: the Login with Amazon security profile client ID.
+- Secret `ALEXA_LWA_CLIENT_SECRET`: the matching client secret.
+- Secret `ALEXA_LWA_REFRESH_TOKEN`: a refresh token authorized for Alexa Skill Management API access.
+
+The refresh token can be generated with ASK CLI's `ask util generate-lwa-tokens` command. The existing AWS OIDC deployment credentials remain separate.
+
 Before deployment:
 
 1. Create or finish the private Alexa Custom Skill in the Alexa Developer Console.

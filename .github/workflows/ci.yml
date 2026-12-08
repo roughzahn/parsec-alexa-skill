@@ -17,3 +17,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: node --check scripts/deploy-interaction-model.js
+      - name: Validate Alexa interaction model
+        run: |
+          node -e "const model = require('./skill-package/interactionModels/custom/de-DE.json'); if (!model.interactionModel?.languageModel?.intents?.some(intent => intent.name === 'NowPlayingIntent')) process.exit(1);"
