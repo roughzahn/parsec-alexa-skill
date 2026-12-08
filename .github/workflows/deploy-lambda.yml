@@ -33,9 +33,9 @@ jobs:
       - name: Publish and build Alexa interaction model
         env:
           ALEXA_SKILL_ID: ${{ vars.ALEXA_SKILL_ID }}
-          ALEXA_LWA_CLIENT_ID: ${{ secrets.ALEXA_LWA_CLIENT_ID }}
-          ALEXA_LWA_CLIENT_SECRET: ${{ secrets.ALEXA_LWA_CLIENT_SECRET }}
-          ALEXA_LWA_REFRESH_TOKEN: ${{ secrets.ALEXA_LWA_REFRESH_TOKEN }}
+          ALEXA_LWA_CLIENT_ID: ${{ secrets.ALEXA_CLIENT_ID }}
+          ALEXA_LWA_CLIENT_SECRET: ${{ secrets.ALEXA_CLIENT_SECRET }}
+          ALEXA_LWA_REFRESH_TOKEN: ${{ secrets.ALEXA_REFRESH_TOKEN }}
         run: node scripts/deploy-interaction-model.js
 
       - name: Configure AWS credentials (OIDC)
