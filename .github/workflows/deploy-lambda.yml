@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy Parsec Alexa Lambda
+    name: Deploy Parsec Alexa Skill
     runs-on: ubuntu-latest
     steps:
       - name: Check out main
@@ -30,6 +30,14 @@ jobs:
           npm ci
           npm test
 
+      - name: Publish and build Alexa interaction model
+        env:
+          ALEXA_SKILL_ID: ${{ vars.ALEXA_SKILL_ID }}
+          ALEXA_LWA_CLIENT_ID: ${{ secrets.ALEXA_LWA_CLIENT_ID }}
+          ALEXA_LWA_CLIENT_SECRET: ${{ secrets.ALEXA_LWA_CLIENT_SECRET }}
+          ALEXA_LWA_REFRESH_TOKEN: ${{ secrets.ALEXA_LWA_REFRESH_TOKEN }}
+        run: node scripts/deploy-interaction-model.js
+
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -40,7 +48,7 @@ jobs:
       - name: Set up AWS SAM
         uses: aws-actions/setup-sam@v2
 
-      - name: Build and deploy
+      - name: Build and deploy Lambda
         env:
           PARSEC_ALEXA_INTERNAL_TOKEN: ${{ secrets.PARSEC_ALEXA_INTERNAL_TOKEN }}
           ALEXA_SKILL_ID: ${{ vars.ALEXA_SKILL_ID }}
