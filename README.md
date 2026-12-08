@@ -53,9 +53,11 @@ sam deploy --guided
 - German free-text music search.
 - Similar-music requests are phrased in German and sent directly to the existing CLAP search without translation.
 - Start a device-isolated playback session from the first search results.
+- Start a randomized queue from the full library when the skill is opened without a music query.
+- Report the currently playing title and artist without changing the playback queue.
 - Alexa AudioPlayer events advance the Gateway queue.
 - Pause, resume, next, previous and stop commands.
 - List, create and play named Parsec playlists by voice.
 - German help and fallback responses.
 
-Adding the currently playing track to a playlist and richer dialog flows are the next iteration.
+Adding the currently playing track to a playlist and richer dialog flows are possible future iterations.
