@@ -30,6 +30,46 @@ test('search sends the free-text query to the Gateway', async () => {
   assert.equal(captured.options.headers.Authorization, 'Bearer test-secret');
 });
 
+test('intent routing uses its own bearer token and sends conversation context', async () => {
+  let captured;
+  const client = createParsecClient({
+    baseUrl: 'https://gateway.example',
+    token: 'alexa-secret',
+    intentToken: 'intent-secret',
+    fetchImpl: async (url, options) => {
+      captured = { url, options };
+      return response({ intent: 'SEARCH_AND_PLAY', confidence: 0.94, parameters: { query: 'Daft Punk' } });
+    }
+  });
+
+  const result = await client.routeIntent('Etwas ruhiger bitte', 'alexa-session-1', [
+    { role: 'user', content: 'Spiel etwas von Daft Punk' }
+  ]);
+
+  assert.equal(result.intent, 'SEARCH_AND_PLAY');
+  assert.equal(captured.url, 'https://gateway.example/api/v1/intent/route');
+  assert.equal(captured.options.method, 'POST');
+  assert.equal(captured.options.headers.Authorization, 'Bearer intent-secret');
+  assert.notEqual(captured.options.headers.Authorization, 'Bearer alexa-secret');
+  assert.deepEqual(JSON.parse(captured.options.body), {
+    utterance: 'Etwas ruhiger bitte',
+    conversationId: 'alexa-session-1',
+    history: [{ role: 'user', content: 'Spiel etwas von Daft Punk' }]
+  });
+});
+
+test('intent routing is disabled when its dedicated token is not configured', async () => {
+  let called = false;
+  const client = createParsecClient({
+    baseUrl: 'https://gateway.example',
+    token: 'alexa-secret',
+    fetchImpl: async () => { called = true; return response({}); }
+  });
+
+  assert.equal(await client.routeIntent('Was läuft?', 'session-1'), null);
+  assert.equal(called, false);
+});
+
 test('random library playback uses the dedicated Alexa bearer token', async () => {
   let captured;
   const client = createParsecClient({

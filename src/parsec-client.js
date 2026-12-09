@@ -5,6 +5,7 @@ const DEFAULT_GATEWAY_URL = 'https://vmd147195.contaboserver.net';
 function createParsecClient(options = {}) {
   const baseUrl = (options.baseUrl || process.env.PARSEC_GATEWAY_BASE_URL || DEFAULT_GATEWAY_URL).replace(/\/+$/, '');
   const token = options.token || process.env.PARSEC_ALEXA_INTERNAL_TOKEN || '';
+  const intentToken = options.intentToken || process.env.PARSEC_INTENT_ROUTER_TOKEN || '';
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const timeoutMs = options.timeoutMs || 6000;
 
@@ -20,9 +21,10 @@ function createParsecClient(options = {}) {
       headers['Content-Type'] = 'application/json';
     }
 
-    if (requestOptions.auth) {
-      if (!token) throw new Error('Parsec Alexa integration token is not configured');
-      headers.Authorization = 'Bearer ' + token;
+    if (requestOptions.auth || requestOptions.authToken) {
+      const authToken = requestOptions.authToken || token;
+      if (!authToken) throw new Error('Parsec integration token is not configured');
+      headers.Authorization = 'Bearer ' + authToken;
     }
 
     const startedAt = Date.now();
@@ -74,6 +76,16 @@ function createParsecClient(options = {}) {
   return {
     search(query) {
       return request('/api/v1/search/alexa', { method: 'POST', auth: true, body: { query } });
+    },
+
+    routeIntent(utterance, conversationId, history = []) {
+      if (!intentToken) return Promise.resolve(null);
+      return request('/api/v1/intent/route', {
+        method: 'POST',
+        authToken: intentToken,
+        body: { utterance, conversationId, history },
+        timeoutMs: 1500
+      });
     },
 
     recordAlexaCommand(event) {

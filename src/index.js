@@ -116,11 +116,39 @@ function speechResponse(handlerInput, speech, endSession = true) {
     .getResponse();
 }
 
+async function recordShadowIntent(handlerInput, utterance) {
+  try {
+    const request = handlerInput.requestEnvelope.request || {};
+    const conversationId = handlerInput.requestEnvelope.session?.sessionId || request.requestId;
+    const result = await parsec.routeIntent(utterance, conversationId);
+    if (!result) return;
+
+    const attributes = requestDiagnostics(handlerInput);
+    attributes.alexaDiagnostics = attributes.alexaDiagnostics || {};
+    attributes.alexaDiagnostics.intentShadow = {
+      status: 'CLASSIFIED',
+      intent: result.intent || 'UNKNOWN',
+      confidence: Number(result.confidence || 0),
+      requiresClarification: Boolean(result.requiresClarification)
+    };
+  } catch (error) {
+    const attributes = requestDiagnostics(handlerInput);
+    attributes.alexaDiagnostics = attributes.alexaDiagnostics || {};
+    attributes.alexaDiagnostics.intentShadow = {
+      status: 'UNAVAILABLE',
+      errorType: error?.name || 'Error'
+    };
+    console.warn('Parsec intent shadow classification unavailable:', error?.name || 'Error');
+  }
+}
+
 async function searchAndPlay(handlerInput, query) {
   const deviceId = deviceIdFrom(handlerInput);
   if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
 
+  const shadowClassification = recordShadowIntent(handlerInput, query);
   const search = await parsec.search(query);
+  await shadowClassification;
   const results = Array.isArray(search?.results) ? search.results : [];
   const tracks = results.filter(item => item && item.trackId).slice(0, 20);
   setCommandOutcome(handlerInput, tracks.length ? 'MATCHES_FOUND' : 'NO_RESULTS', {
