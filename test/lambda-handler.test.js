@@ -67,6 +67,15 @@ test.before(async () => {
       return sendJson(res, 202, { accepted: true });
     }
 
+    if (req.url === '/api/v1/intent/route' && req.method === 'POST') {
+      assert.equal(req.headers.authorization, 'Bearer intent-test-token');
+      return sendJson(res, 200, {
+        intent: 'SEARCH_AND_PLAY', confidence: 0.93,
+        parameters: { query: 'kraftvoller Metal' },
+        requiresClarification: false, clarificationQuestion: null
+      });
+    }
+
     if (req.url === '/api/v1/search/alexa') {
       assert.equal(req.headers.authorization, 'Bearer integration-test-token');
       return sendJson(res, 200, {
@@ -181,6 +190,7 @@ test.before(async () => {
   baseUrl = `http://127.0.0.1:${server.address().port}`;
   process.env.PARSEC_GATEWAY_BASE_URL = baseUrl;
   process.env.PARSEC_ALEXA_INTERNAL_TOKEN = 'integration-test-token';
+  process.env.PARSEC_INTENT_SHADOW_ENABLED = 'false';
   delete process.env.ALEXA_SKILL_ID;
   lambda = require('../src/index').handler;
 });
@@ -255,6 +265,37 @@ test('Alexa diagnostics contain the recognized slot, effective query and ranked 
   assert.equal(diagnosticCall.body.effectiveQuery, 'kraftvoller Metal');
   assert.equal(diagnosticCall.body.search.resultCount, 1);
   assert.equal(diagnosticCall.body.search.results[0].title, 'Test Song');
+});
+
+
+test('optional intent shadow classifies the utterance without changing Alexa playback', async () => {
+  process.env.PARSEC_INTENT_SHADOW_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'kraftvoller Metal', confirmationStatus: 'NONE' } }
+      }
+    }));
+
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    assert.equal(response.response.directives[0].audioItem.stream.url, 'https://music.example.test/api/v1/stream/ticket-1');
+    const shadowCall = calls.filter(call => call.url === '/api/v1/intent/route').at(-1);
+    assert.deepEqual(shadowCall.body, { utterance: 'kraftvoller Metal' });
+    const diagnosticCall = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1);
+    assert.deepEqual(diagnosticCall.body.intentShadow, {
+      status: 'CLASSIFIED',
+      intent: 'SEARCH_AND_PLAY',
+      confidence: 0.93,
+      requiresClarification: false
+    });
+  } finally {
+    process.env.PARSEC_INTENT_SHADOW_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
 });
 
 test('NowPlayingIntent reports the current title and artist without changing playback', async () => {
