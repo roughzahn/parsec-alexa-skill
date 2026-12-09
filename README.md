@@ -23,6 +23,7 @@ The Lambda reads these environment variables:
 
 - `PARSEC_GATEWAY_BASE_URL`: public HTTPS Gateway origin.
 - `PARSEC_ALEXA_INTERNAL_TOKEN`: dedicated long random bearer token matching the Gateway's `PARSEC_ALEXA_INTERNAL_TOKEN`.
+- `PARSEC_INTENT_ROUTER_TOKEN`: optional, separate bearer token matching the Gateway's `PARSEC_INTENT_INTERNAL_TOKEN`. When set, Alexa sends free-text search utterances to the Gateway intent router in shadow mode; the classification is recorded in Alexa diagnostics but never controls playback. The call has a 1.5-second client timeout. Leave unset to keep shadow routing disabled.
 - `ALEXA_SKILL_ID`: Alexa skill ID. Required for request verification in the deployed skill.
 
 Do not commit the integration token or AWS credentials.
