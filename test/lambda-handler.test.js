@@ -9,6 +9,7 @@ let baseUrl;
 let lambda;
 let encodedToken;
 const calls = [];
+let intentRouterResponseStatus = 200;
 
 function invoke(event) {
   return new Promise((resolve, reject) => {
@@ -64,7 +65,7 @@ test.before(async () => {
 
     if (req.url === '/api/v1/intent/route' && req.method === 'POST') {
       assert.equal(req.headers.authorization, 'Bearer intent-test-token');
-      return sendJson(res, 200, {
+      return sendJson(res, intentRouterResponseStatus, {
         intent: 'PAUSE',
         confidence: 0.99,
         parameters: {},
@@ -236,6 +237,28 @@ test('intent router classifies free-text in shadow without changing playback beh
   const diagnosticCall = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1);
   assert.equal(diagnosticCall.body.intentShadow.intent, 'PAUSE');
   assert.equal(diagnosticCall.body.intentShadow.status, 'CLASSIFIED');
+});
+
+
+test('intent router outage does not prevent existing Alexa playback', async () => {
+  intentRouterResponseStatus = 503;
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'entspannter Jazz', confirmationStatus: 'NONE' } }
+      }
+    }));
+
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    assert.match(response.response.outputSpeech.ssml, /Test Song/);
+    const diagnosticCall = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1);
+    assert.equal(diagnosticCall.body.intentShadow.status, 'UNAVAILABLE');
+  } finally {
+    intentRouterResponseStatus = 200;
+  }
 });
 
 test('German free-text search starts Echo playback using the Gateway ticket', async () => {
