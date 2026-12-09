@@ -21,8 +21,9 @@ function createParsecClient(options = {}) {
     }
 
     if (requestOptions.auth) {
-      if (!token) throw new Error('Parsec Alexa integration token is not configured');
-      headers.Authorization = 'Bearer ' + token;
+      const authToken = requestOptions.authToken || token;
+      if (!authToken) throw new Error('Parsec integration token is not configured');
+      headers.Authorization = 'Bearer ' + authToken;
     }
 
     const startedAt = Date.now();
@@ -79,6 +80,18 @@ function createParsecClient(options = {}) {
     recordAlexaCommand(event) {
       return request('/api/v1/alexa/commands', {
         method: 'POST', auth: true, body: event, timeoutMs: 1200
+      });
+    },
+
+    routeIntent(utterance) {
+      const intentToken = process.env.PARSEC_INTENT_INTERNAL_TOKEN || '';
+      if (!intentToken) return Promise.resolve(null);
+      return request('/api/v1/intent/route', {
+        method: 'POST',
+        auth: true,
+        authToken: intentToken,
+        body: { utterance },
+        timeoutMs: 1200
       });
     },
 

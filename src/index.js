@@ -65,6 +65,23 @@ const AlexaDiagnosticsResponseInterceptor = {
       responseSpeech: speech,
       responseDirectives: (response?.directives || []).map(item => item.type).filter(Boolean)
     };
+    if (diagnostic.recognizedText && process.env.PARSEC_INTENT_SHADOW_ENABLED === 'true') {
+      try {
+        const classification = await parsec.routeIntent(diagnostic.recognizedText);
+        if (classification) {
+          event.intentShadow = {
+            status: classification.requiresClarification || classification.intent === 'UNKNOWN'
+              ? 'CLARIFICATION' : 'CLASSIFIED',
+            intent: classification.intent || 'UNKNOWN',
+            confidence: Number(classification.confidence || 0),
+            requiresClarification: Boolean(classification.requiresClarification)
+          };
+        }
+      } catch (error) {
+        event.intentShadow = { status: 'UNAVAILABLE' };
+        console.warn('Could not classify Alexa intent in shadow mode:', error.message);
+      }
+    }
     try {
       await parsec.recordAlexaCommand(event);
     } catch (error) {
