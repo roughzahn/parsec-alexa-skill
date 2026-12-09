@@ -9,6 +9,7 @@ let baseUrl;
 let lambda;
 let encodedToken;
 const calls = [];
+let intentRouterStatus = 200;
 
 function invoke(event) {
   return new Promise((resolve, reject) => {
@@ -69,6 +70,9 @@ test.before(async () => {
 
     if (req.url === '/api/v1/intent/route' && req.method === 'POST') {
       assert.equal(req.headers.authorization, 'Bearer intent-test-token');
+      if (intentRouterStatus !== 200) {
+        return sendJson(res, intentRouterStatus, { message: 'Intent router unavailable' });
+      }
       return sendJson(res, 200, {
         intent: 'SEARCH_AND_PLAY', confidence: 0.93,
         parameters: { query: 'kraftvoller Metal' },
@@ -293,6 +297,31 @@ test('optional intent shadow classifies the utterance without changing Alexa pla
       requiresClarification: false
     });
   } finally {
+    process.env.PARSEC_INTENT_SHADOW_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
+
+test('unavailable intent router never interrupts normal Alexa playback', async () => {
+  process.env.PARSEC_INTENT_SHADOW_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  intentRouterStatus = 503;
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'kraftvoller Metal', confirmationStatus: 'NONE' } }
+      }
+    }));
+
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    const diagnosticCall = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1);
+    assert.deepEqual(diagnosticCall.body.intentShadow, { status: 'UNAVAILABLE' });
+  } finally {
+    intentRouterStatus = 200;
     process.env.PARSEC_INTENT_SHADOW_ENABLED = 'false';
     delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
   }
