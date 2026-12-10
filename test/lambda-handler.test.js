@@ -342,6 +342,7 @@ test('Groq can route a free-text request to the existing now-playing action', as
     requiresClarification: false, clarificationQuestion: null
   };
   try {
+    const searchesBefore = calls.filter(call => call.url === '/api/v1/search/alexa').length;
     const response = await invoke(envelope({
       type: 'IntentRequest',
       intent: {
@@ -354,7 +355,7 @@ test('Groq can route a free-text request to the existing now-playing action', as
     assert.match(response.response.outputSpeech.ssml, /Now Playing Song/);
     assert.match(response.response.outputSpeech.ssml, /Now Playing Artist/);
     assert.equal(response.response.directives, undefined);
-    assert.equal(calls.filter(call => call.url === '/api/v1/search/alexa').length, 0);
+    assert.equal(calls.filter(call => call.url === '/api/v1/search/alexa').length, searchesBefore);
   } finally {
     intentRouterPayload = previousPayload;
     process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
