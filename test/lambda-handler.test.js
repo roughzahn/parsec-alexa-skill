@@ -10,6 +10,11 @@ let lambda;
 let encodedToken;
 const calls = [];
 let intentRouterStatus = 200;
+let intentRouterPayload = {
+  intent: 'SEARCH_AND_PLAY', confidence: 0.93,
+  parameters: { query: 'kraftvoller Metal' },
+  requiresClarification: false, clarificationQuestion: null
+};
 
 function invoke(event) {
   return new Promise((resolve, reject) => {
@@ -73,11 +78,7 @@ test.before(async () => {
       if (intentRouterStatus !== 200) {
         return sendJson(res, intentRouterStatus, { message: 'Intent router unavailable' });
       }
-      return sendJson(res, 200, {
-        intent: 'SEARCH_AND_PLAY', confidence: 0.93,
-        parameters: { query: 'kraftvoller Metal' },
-        requiresClarification: false, clarificationQuestion: null
-      });
+      return sendJson(res, 200, intentRouterPayload);
     }
 
     if (req.url === '/api/v1/search/alexa') {
@@ -271,6 +272,65 @@ test('Alexa diagnostics contain the recognized slot, effective query and ranked 
   assert.equal(diagnosticCall.body.search.results[0].title, 'Test Song');
 });
 
+
+test('Groq active planning supplies the effective free-text search query', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'etwas ruhiger bitte', confirmationStatus: 'NONE' } }
+      }
+    }));
+
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    const routeCall = calls.filter(call => call.url === '/api/v1/intent/route').at(-1);
+    assert.deepEqual(routeCall.body, {
+      utterance: 'etwas ruhiger bitte',
+      conversationId: 'alexa-session-test'
+    });
+    const searchCall = calls.filter(call => call.url === '/api/v1/search/alexa').at(-1);
+    assert.deepEqual(searchCall.body, { query: 'kraftvoller Metal' });
+    const diagnosticCall = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1);
+    assert.deepEqual(diagnosticCall.body.intentPlan, {
+      status: 'ACCEPTED', intent: 'SEARCH_AND_PLAY', confidence: 0.93
+    });
+  } finally {
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
+test('Groq clarification prevents an ambiguous request from reaching music search', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const previousPayload = intentRouterPayload;
+  intentRouterPayload = {
+    intent: 'UNKNOWN', confidence: 0.2, parameters: {},
+    requiresClarification: true, clarificationQuestion: 'Was genau möchtest du hören?'
+  };
+  try {
+    const before = calls.filter(call => call.url === '/api/v1/search/alexa').length;
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'Mach mal was Ordentliches', confirmationStatus: 'NONE' } }
+      }
+    }));
+
+    assert.match(response.response.outputSpeech.ssml, /Was genau möchtest du hören/);
+    assert.equal(calls.filter(call => call.url === '/api/v1/search/alexa').length, before);
+  } finally {
+    intentRouterPayload = previousPayload;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
 
 test('optional intent shadow classifies the utterance without changing Alexa playback', async () => {
   process.env.PARSEC_INTENT_SHADOW_ENABLED = 'true';
