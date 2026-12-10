@@ -197,38 +197,42 @@ async function startRandomAndPlay(handlerInput) {
   return playResponse(handlerInput, playback);
 }
 
+async function reportNowPlaying(handlerInput) {
+  const deviceId = deviceIdFrom(handlerInput);
+  if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
+
+  const current = await parsec.getActivePlaybackSession(deviceId);
+  if (!current || !Array.isArray(current.queue) || !current.queue[current.currentIndex]
+      || !['PLAYING', 'PENDING', 'PAUSED'].includes(current.state)) {
+    setCommandOutcome(handlerInput, 'NOTHING_PLAYING');
+    return speechResponse(handlerInput, 'Aktuell wird nichts abgespielt.', false);
+  }
+
+  const track = current.queue[current.currentIndex];
+  const title = track.title || 'Ein Titel ohne Namen';
+  const artist = track.artist ? ` von ${track.artist}` : '';
+  setCommandOutcome(handlerInput, 'NOW_PLAYING_REPORTED', {
+    playbackState: current.state,
+    currentTrackTitle: track.title || null,
+    currentTrackArtist: track.artist || null
+  });
+
+  if (current.state === 'PAUSED') {
+    return speechResponse(handlerInput, `Die Wiedergabe ist pausiert. Zuletzt lief ${title}${artist}.`, false);
+  }
+  if (current.state === 'PENDING') {
+    return speechResponse(handlerInput, `Ich starte gerade ${title}${artist}.`, false);
+  }
+  return speechResponse(handlerInput, `Aktuell läuft ${title}${artist}.`, false);
+}
+
 const NowPlayingIntentHandler = {
   canHandle(handlerInput) {
     return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
       && Alexa.getIntentName(handlerInput.requestEnvelope) === 'NowPlayingIntent';
   },
   async handle(handlerInput) {
-    const deviceId = deviceIdFrom(handlerInput);
-    if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
-
-    const current = await parsec.getActivePlaybackSession(deviceId);
-    if (!current || !Array.isArray(current.queue) || !current.queue[current.currentIndex]
-        || !['PLAYING', 'PENDING', 'PAUSED'].includes(current.state)) {
-      setCommandOutcome(handlerInput, 'NOTHING_PLAYING');
-      return speechResponse(handlerInput, 'Aktuell wird nichts abgespielt.', false);
-    }
-
-    const track = current.queue[current.currentIndex];
-    const title = track.title || 'Ein Titel ohne Namen';
-    const artist = track.artist ? ` von ${track.artist}` : '';
-    setCommandOutcome(handlerInput, 'NOW_PLAYING_REPORTED', {
-      playbackState: current.state,
-      currentTrackTitle: track.title || null,
-      currentTrackArtist: track.artist || null
-    });
-
-    if (current.state === 'PAUSED') {
-      return speechResponse(handlerInput, `Die Wiedergabe ist pausiert. Zuletzt lief ${title}${artist}.`, false);
-    }
-    if (current.state === 'PENDING') {
-      return speechResponse(handlerInput, `Ich starte gerade ${title}${artist}.`, false);
-    }
-    return speechResponse(handlerInput, `Aktuell läuft ${title}${artist}.`, false);
+    return reportNowPlaying(handlerInput);
   }
 };
 
@@ -285,8 +289,21 @@ const SearchAndPlayIntentHandler = {
               && plan.parameters.query.trim()) {
             return searchAndPlay(handlerInput, 'Musik ähnlich wie ' + plan.parameters.query.trim());
           }
+          if (plan.intent === 'NOW_PLAYING') return reportNowPlaying(handlerInput);
+          if (plan.intent === 'PLAY_PLAYLIST') {
+            return playPlaylistByName(handlerInput, plan.parameters?.playlistName);
+          }
+          const playbackCommands = {
+            NEXT_TRACK: 'next',
+            PAUSE: 'pause',
+            RESUME: 'resume',
+            STOP: 'stop'
+          };
+          if (playbackCommands[plan.intent]) {
+            return executePlaybackCommand(handlerInput, playbackCommands[plan.intent]);
+          }
           return speechResponse(handlerInput,
-            'Diesen Wunsch kann ich über die Musiksuche noch nicht sicher ausführen. Was möchtest du hören?', false);
+            'Diesen Wunsch kann ich noch nicht sicher ausführen. Was möchtest du tun?', false);
         }
       } catch (error) {
         setCommandOutcome(handlerInput, 'GROQ_INTENT_UNAVAILABLE');
@@ -338,36 +355,41 @@ const CreatePlaylistIntentHandler = {
   }
 };
 
+async function playPlaylistByName(handlerInput, name) {
+  const normalizedName = typeof name === 'string' ? name.trim() : '';
+  if (!normalizedName) return speechResponse(handlerInput, 'Welche Playlist soll ich abspielen?', false);
+
+  const playlists = await parsec.listPlaylists();
+  const normalized = normalizedName.toLocaleLowerCase('de-DE');
+  const exact = playlists.filter(item => item.name?.toLocaleLowerCase('de-DE') === normalized);
+  const matches = exact.length ? exact : playlists.filter(item => item.name?.toLocaleLowerCase('de-DE').includes(normalized));
+
+  if (matches.length === 0) {
+    return speechResponse(handlerInput, `Ich finde keine Playlist namens ${normalizedName}.`, false);
+  }
+  if (matches.length > 1) {
+    return speechResponse(handlerInput, 'Ich habe mehrere passende Playlists gefunden. Bitte nenne den vollständigen Namen.', false);
+  }
+
+  const deviceId = deviceIdFrom(handlerInput);
+  if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
+  const playlist = matches[0];
+  const playback = await parsec.startPlaylist(playlist.playlistId, {
+    deviceId,
+    alexaSessionId: handlerInput.requestEnvelope.session?.sessionId || handlerInput.requestEnvelope.request.requestId
+  });
+  handlerInput.responseBuilder.speak(`Ich spiele die Playlist ${playlist.name}.`);
+  return playResponse(handlerInput, playback);
+}
+
 const PlayPlaylistIntentHandler = {
   canHandle(handlerInput) {
     return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
       && Alexa.getIntentName(handlerInput.requestEnvelope) === 'PlayPlaylistIntent';
   },
   async handle(handlerInput) {
-    const name = handlerInput.requestEnvelope.request.intent.slots?.playlistName?.value?.trim();
-    if (!name) return speechResponse(handlerInput, 'Welche Playlist soll ich abspielen?', false);
-
-    const playlists = await parsec.listPlaylists();
-    const normalized = name.toLocaleLowerCase('de-DE');
-    const exact = playlists.filter(item => item.name?.toLocaleLowerCase('de-DE') === normalized);
-    const matches = exact.length ? exact : playlists.filter(item => item.name?.toLocaleLowerCase('de-DE').includes(normalized));
-
-    if (matches.length === 0) {
-      return speechResponse(handlerInput, `Ich finde keine Playlist namens ${name}.`, false);
-    }
-    if (matches.length > 1) {
-      return speechResponse(handlerInput, `Ich habe mehrere passende Playlists gefunden. Bitte nenne den vollständigen Namen.`, false);
-    }
-
-    const deviceId = deviceIdFrom(handlerInput);
-    if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
-    const playlist = matches[0];
-    const playback = await parsec.startPlaylist(playlist.playlistId, {
-      deviceId,
-      alexaSessionId: handlerInput.requestEnvelope.session?.sessionId || handlerInput.requestEnvelope.request.requestId
-    });
-    handlerInput.responseBuilder.speak(`Ich spiele die Playlist ${playlist.name}.`);
-    return playResponse(handlerInput, playback);
+    const name = handlerInput.requestEnvelope.request.intent.slots?.playlistName?.value;
+    return playPlaylistByName(handlerInput, name);
   }
 };
 
@@ -403,6 +425,42 @@ const AudioPlayerEventHandler = {
   }
 };
 
+async function executePlaybackCommand(handlerInput, command) {
+  const deviceId = deviceIdFrom(handlerInput);
+  if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
+
+  // AudioPlayer requests can outlive an Alexa skill session. Resolve the current
+  // resumable session by Echo device instead of relying on session attributes.
+  const current = await parsec.getActivePlaybackSession(deviceId);
+  if (!current) {
+    const message = command === 'stop' ? 'Es läuft gerade keine Parsec-Wiedergabe.' : 'Ich finde gerade keine aktive Parsec-Wiedergabe.';
+    return speechResponse(handlerInput, message, false);
+  }
+
+  const result = await parsec.sendPlaybackCommand(current.sessionId, {
+    deviceId,
+    command,
+    expectedVersion: current.version,
+    playbackToken: current.playbackToken,
+    offsetMs: requestOffset(handlerInput)
+  });
+
+  if (result?.audioItem) {
+    return playResponse(handlerInput, result, 'REPLACE_ALL');
+  }
+
+  if (command === 'pause' || command === 'stop') {
+    const message = command === 'pause' ? 'Pausiert.' : 'Parsec-Wiedergabe gestoppt.';
+    return handlerInput.responseBuilder
+      .speak(message)
+      .addAudioPlayerStopDirective()
+      .withShouldEndSession(true)
+      .getResponse();
+  }
+
+  return speechResponse(handlerInput, 'Der Wiedergabebefehl wurde ausgeführt.');
+}
+
 const PlaybackCommandIntentHandler = {
   canHandle(handlerInput) {
     if (Alexa.getRequestType(handlerInput.requestEnvelope) !== 'IntentRequest') return false;
@@ -425,40 +483,7 @@ const PlaybackCommandIntentHandler = {
       'AMAZON.StopIntent': 'stop',
       'AMAZON.CancelIntent': 'stop'
     }[intent];
-
-    const deviceId = deviceIdFrom(handlerInput);
-    if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
-
-    // AudioPlayer requests can outlive an Alexa skill session. Resolve the current
-    // resumable session by Echo device instead of relying on session attributes.
-    const current = await parsec.getActivePlaybackSession(deviceId);
-    if (!current) {
-      const message = command === 'stop' ? 'Es läuft gerade keine Parsec-Wiedergabe.' : 'Ich finde gerade keine aktive Parsec-Wiedergabe.';
-      return speechResponse(handlerInput, message, false);
-    }
-
-    const result = await parsec.sendPlaybackCommand(current.sessionId, {
-      deviceId,
-      command,
-      expectedVersion: current.version,
-      playbackToken: current.playbackToken,
-      offsetMs: requestOffset(handlerInput)
-    });
-
-    if (result?.audioItem) {
-      return playResponse(handlerInput, result, 'REPLACE_ALL');
-    }
-
-    if (command === 'pause' || command === 'stop') {
-      const message = command === 'pause' ? 'Pausiert.' : 'Parsec-Wiedergabe gestoppt.';
-      return handlerInput.responseBuilder
-        .speak(message)
-        .addAudioPlayerStopDirective()
-        .withShouldEndSession(true)
-        .getResponse();
-    }
-
-    return speechResponse(handlerInput, 'Der Wiedergabebefehl wurde ausgeführt.');
+    return executePlaybackCommand(handlerInput, command);
   }
 };
 
