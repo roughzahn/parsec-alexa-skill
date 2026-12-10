@@ -92,8 +92,8 @@ function createParsecClient(options = {}) {
         authToken: intentToken,
         body: {
           utterance,
-          conversationId,
-          history: Array.isArray(history) ? history.slice(-8) : []
+          ...(conversationId ? { conversationId } : {}),
+          ...(Array.isArray(history) && history.length ? { history: history.slice(-8) } : {})
         },
         timeoutMs: 1200
       });
