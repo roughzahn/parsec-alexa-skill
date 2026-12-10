@@ -83,14 +83,18 @@ function createParsecClient(options = {}) {
       });
     },
 
-    routeIntent(utterance) {
+    routeIntent(utterance, history = [], conversationId = null) {
       const intentToken = process.env.PARSEC_INTENT_INTERNAL_TOKEN || '';
       if (!intentToken) return Promise.resolve(null);
       return request('/api/v1/intent/route', {
         method: 'POST',
         auth: true,
         authToken: intentToken,
-        body: { utterance },
+        body: {
+          utterance,
+          conversationId,
+          history: Array.isArray(history) ? history.slice(-8) : []
+        },
         timeoutMs: 1200
       });
     },
