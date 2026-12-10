@@ -333,6 +333,92 @@ test('Groq active planning receives the previous Alexa conversation turns', asyn
   }
 });
 
+test('Groq can route a free-text request to the existing now-playing action', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const previousPayload = intentRouterPayload;
+  intentRouterPayload = {
+    intent: 'NOW_PLAYING', confidence: 0.99, parameters: {},
+    requiresClarification: false, clarificationQuestion: null
+  };
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'Was läuft gerade?', confirmationStatus: 'NONE' } }
+      }
+    }));
+
+    assert.match(response.response.outputSpeech.ssml, /Now Playing Song/);
+    assert.match(response.response.outputSpeech.ssml, /Now Playing Artist/);
+    assert.equal(response.response.directives, undefined);
+    assert.equal(calls.filter(call => call.url === '/api/v1/search/alexa').length, 0);
+  } finally {
+    intentRouterPayload = previousPayload;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
+test('Groq can route a free-text request to the existing pause action', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const previousPayload = intentRouterPayload;
+  intentRouterPayload = {
+    intent: 'PAUSE', confidence: 0.98, parameters: {},
+    requiresClarification: false, clarificationQuestion: null
+  };
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'Mach mal Pause', confirmationStatus: 'NONE' } }
+      }
+    }));
+
+    assert.match(response.response.outputSpeech.ssml, /Pausiert/);
+    const commandCall = calls.filter(call => call.url === '/api/v1/alexa/playback/sessions/session-123/commands').at(-1);
+    assert.equal(commandCall.body.command, 'pause');
+  } finally {
+    intentRouterPayload = previousPayload;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
+test('Groq can route a free-text request to an existing playlist', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const previousPayload = intentRouterPayload;
+  intentRouterPayload = {
+    intent: 'PLAY_PLAYLIST', confidence: 0.98, parameters: { playlistName: 'Workout' },
+    requiresClarification: false, clarificationQuestion: null
+  };
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'Spiel meine Trainingsplaylist', confirmationStatus: 'NONE' } }
+      }
+    }));
+
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    assert.match(response.response.outputSpeech.ssml, /Playlist Workout/);
+    const playlistCall = calls.find(call => call.url === '/api/v1/alexa/playback/playlists/playlist-1');
+    assert.deepEqual(playlistCall.body, { deviceId: 'echo-test', alexaSessionId: 'alexa-session-test' });
+  } finally {
+    intentRouterPayload = previousPayload;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
 test('Groq clarification prevents an ambiguous request from reaching music search', async () => {
   process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
   process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
