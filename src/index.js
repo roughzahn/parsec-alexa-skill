@@ -65,6 +65,15 @@ const AlexaDiagnosticsResponseInterceptor = {
       responseSpeech: speech,
       responseDirectives: (response?.directives || []).map(item => item.type).filter(Boolean)
     };
+    if (diagnostic.recognizedText) {
+      const sessionAttributes = handlerInput.attributesManager.getSessionAttributes();
+      const history = Array.isArray(sessionAttributes.parsecConversationHistory)
+        ? sessionAttributes.parsecConversationHistory : [];
+      history.push({ role: 'user', content: diagnostic.recognizedText });
+      if (speech) history.push({ role: 'assistant', content: speech });
+      sessionAttributes.parsecConversationHistory = history.slice(-8);
+      handlerInput.attributesManager.setSessionAttributes(sessionAttributes);
+    }
     if (diagnostic.recognizedText && process.env.PARSEC_INTENT_SHADOW_ENABLED === 'true') {
       try {
         const classification = await parsec.routeIntent(diagnostic.recognizedText);
@@ -243,6 +252,47 @@ const SearchAndPlayIntentHandler = {
     // Keep the diagnostic's recognizedText untouched, but send the actual music query to CLAP.
     const query = rawQuery.replace(/^etwas\s+/i, '').trim();
     if (!query) { setCommandOutcome(handlerInput, 'MISSING_SLOT'); return speechResponse(handlerInput, 'Was möchtest du hören?', false); }
+
+    if (process.env.PARSEC_INTENT_EXECUTION_ENABLED === 'true') {
+      try {
+        const sessionAttributes = handlerInput.attributesManager.getSessionAttributes();
+        const history = Array.isArray(sessionAttributes.parsecConversationHistory)
+          ? sessionAttributes.parsecConversationHistory.slice(-8) : [];
+        const request = handlerInput.requestEnvelope.request || {};
+        const plan = await parsec.routeIntent(
+          rawQuery,
+          history,
+          handlerInput.requestEnvelope.session?.sessionId || request.requestId
+        );
+        if (plan) {
+          setCommandOutcome(handlerInput, 'GROQ_INTENT_PLANNED', {
+            intentPlan: {
+              status: plan.requiresClarification || plan.intent === 'UNKNOWN' ? 'CLARIFICATION' : 'ACCEPTED',
+              intent: plan.intent || 'UNKNOWN',
+              confidence: Number(plan.confidence || 0)
+            }
+          });
+          if (plan.requiresClarification || plan.intent === 'UNKNOWN') {
+            return speechResponse(handlerInput,
+              plan.clarificationQuestion || 'Was möchtest du hören?', false);
+          }
+          if (plan.intent === 'SEARCH_AND_PLAY' && typeof plan.parameters?.query === 'string'
+              && plan.parameters.query.trim()) {
+            return searchAndPlay(handlerInput, plan.parameters.query.trim());
+          }
+          if (plan.intent === 'PLAY_SIMILAR' && typeof plan.parameters?.query === 'string'
+              && plan.parameters.query.trim()) {
+            return searchAndPlay(handlerInput, 'Musik ähnlich wie ' + plan.parameters.query.trim());
+          }
+          return speechResponse(handlerInput,
+            'Diesen Wunsch kann ich über die Musiksuche noch nicht sicher ausführen. Was möchtest du hören?', false);
+        }
+      } catch (error) {
+        setCommandOutcome(handlerInput, 'GROQ_INTENT_UNAVAILABLE');
+        console.warn('Groq intent planning failed; using the existing search path:', error.message);
+      }
+    }
+
     return searchAndPlay(handlerInput, query);
   }
 };
