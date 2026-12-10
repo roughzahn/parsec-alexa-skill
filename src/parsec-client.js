@@ -95,7 +95,7 @@ function createParsecClient(options = {}) {
           ...(conversationId ? { conversationId } : {}),
           ...(Array.isArray(history) && history.length ? { history: history.slice(-8) } : {})
         },
-        timeoutMs: 1200
+        timeoutMs: process.env.PARSEC_INTENT_EXECUTION_ENABLED === 'true' ? 3000 : 1200
       });
     },
 
