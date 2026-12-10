@@ -33,7 +33,7 @@ async function readJson(req) {
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
 }
 
-function envelope(request, includeSession = true) {
+function envelope(request, includeSession = true, sessionAttributes = {}) {
   const value = {
     version: '1.0',
     context: {
@@ -57,7 +57,7 @@ function envelope(request, includeSession = true) {
       sessionId: 'alexa-session-test',
       application: { applicationId: 'amzn1.ask.skill.test' },
       user: { userId: 'test-user' },
-      attributes: {}
+      attributes: sessionAttributes
     };
   }
   return value;
@@ -298,6 +298,35 @@ test('Groq active planning supplies the effective free-text search query', async
     assert.deepEqual(diagnosticCall.body.intentPlan, {
       status: 'ACCEPTED', intent: 'SEARCH_AND_PLAY', confidence: 0.93
     });
+  } finally {
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
+test('Groq active planning receives the previous Alexa conversation turns', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  try {
+    await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'etwas ruhiger bitte', confirmationStatus: 'NONE' } }
+      }
+    }, true, {
+      parsecConversationHistory: [
+        { role: 'user', content: 'Spiel etwas von Daft Punk.' },
+        { role: 'assistant', content: 'Gerne, ich suche etwas von Daft Punk.' }
+      ]
+    }));
+
+    const routeCall = calls.filter(call => call.url === '/api/v1/intent/route').at(-1);
+    assert.deepEqual(routeCall.body.history, [
+      { role: 'user', content: 'Spiel etwas von Daft Punk.' },
+      { role: 'assistant', content: 'Gerne, ich suche etwas von Daft Punk.' }
+    ]);
   } finally {
     process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
     delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
