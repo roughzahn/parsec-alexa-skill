@@ -74,7 +74,8 @@ const AlexaDiagnosticsResponseInterceptor = {
       sessionAttributes.parsecConversationHistory = history.slice(-8);
       handlerInput.attributesManager.setSessionAttributes(sessionAttributes);
     }
-    if (diagnostic.recognizedText && process.env.PARSEC_INTENT_SHADOW_ENABLED === 'true') {
+    if (diagnostic.recognizedText && process.env.PARSEC_INTENT_EXECUTION_ENABLED !== 'true'
+        && process.env.PARSEC_INTENT_SHADOW_ENABLED === 'true') {
       try {
         const classification = await parsec.routeIntent(diagnostic.recognizedText);
         if (classification) {
