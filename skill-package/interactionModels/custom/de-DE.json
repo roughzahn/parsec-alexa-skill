@@ -20,7 +20,16 @@
             "finde {query}",
             "ich möchte {query} hören",
             "spiele etwas {query}",
-            "spiel etwas {query}"
+            "spiel etwas {query}",
+            "mach {query}",
+            "mach mal {query}",
+            "sag mir {query}",
+            "sag mal {query}",
+            "kannst du {query}",
+            "kannst du bitte {query}",
+            "ich hätte gern {query}",
+            "ich will {query}",
+            "bitte {query}"
           ]
         },
         {
