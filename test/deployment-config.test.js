@@ -1,0 +1,30 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+const workflow = fs.readFileSync('.github/workflows/deploy-lambda.yml', 'utf8');
+const template = fs.readFileSync('template.yaml', 'utf8');
+const client = fs.readFileSync('src/parsec-client.js', 'utf8');
+const readme = fs.readFileSync('README.md', 'utf8');
+
+test('production Alexa deployment uses only the prod Environment for credentials and variables', () => {
+  assert.match(workflow, /^    environment: prod$/m);
+  for (const name of ['ALEXA_LWA_CLIENT_SECRET', 'ALEXA_LWA_REFRESH_TOKEN', 'PARSEC_ALEXA_INTERNAL_TOKEN']) {
+    assert.ok(workflow.includes('${{ secrets.' + name + ' }}'), 'Missing Environment secret: ' + name);
+  }
+  for (const name of ['ALEXA_LWA_CLIENT_ID', 'ALEXA_SKILL_ID']) {
+    assert.ok(workflow.includes('${{ vars.' + name + ' }}'), 'Missing non-secret Environment variable: ' + name);
+  }
+  assert.doesNotMatch(workflow, /secrets\.ALEXA_CLIENT_ID|secrets\.ALEXA_CLIENT_SECRET|secrets\.ALEXA_REFRESH_TOKEN/);
+  assert.match(workflow, /configure-aws-credentials@v6/);
+  assert.match(workflow, /id-token: write/);
+});
+
+test('Gateway URL remains versioned and the Lambda token remains a NoEcho SAM parameter', () => {
+  assert.match(template, /Default: https:\/\/vmd147195\.contaboserver\.net/);
+  assert.match(template, /ParsecAlexaInternalToken:\s*\n\s*Type: String\s*\n\s*NoEcho: true/);
+  assert.match(client, /DEFAULT_GATEWAY_URL = 'https:\/\/vmd147195\.contaboserver\.net'/);
+  assert.match(readme, /GitHub Environment `prod`/);
+});
