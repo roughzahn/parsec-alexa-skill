@@ -15,6 +15,7 @@ jobs:
   deploy:
     name: Deploy Parsec Alexa Skill
     runs-on: ubuntu-latest
+    environment: prod
     steps:
       - name: Check out main
         uses: actions/checkout@v4
@@ -33,9 +34,9 @@ jobs:
       - name: Publish and build Alexa interaction model
         env:
           ALEXA_SKILL_ID: ${{ vars.ALEXA_SKILL_ID }}
-          ALEXA_LWA_CLIENT_ID: ${{ secrets.ALEXA_CLIENT_ID }}
-          ALEXA_LWA_CLIENT_SECRET: ${{ secrets.ALEXA_CLIENT_SECRET }}
-          ALEXA_LWA_REFRESH_TOKEN: ${{ secrets.ALEXA_REFRESH_TOKEN }}
+          ALEXA_LWA_CLIENT_ID: ${{ vars.ALEXA_LWA_CLIENT_ID }}
+          ALEXA_LWA_CLIENT_SECRET: ${{ secrets.ALEXA_LWA_CLIENT_SECRET }}
+          ALEXA_LWA_REFRESH_TOKEN: ${{ secrets.ALEXA_LWA_REFRESH_TOKEN }}
         run: node scripts/deploy-interaction-model.js
 
       - name: Configure AWS credentials (OIDC)
@@ -53,8 +54,8 @@ jobs:
           PARSEC_ALEXA_INTERNAL_TOKEN: ${{ secrets.PARSEC_ALEXA_INTERNAL_TOKEN }}
           ALEXA_SKILL_ID: ${{ vars.ALEXA_SKILL_ID }}
         run: |
-          : "${PARSEC_ALEXA_INTERNAL_TOKEN:?Missing repository secret PARSEC_ALEXA_INTERNAL_TOKEN}"
-          : "${ALEXA_SKILL_ID:?Missing repository variable ALEXA_SKILL_ID}"
+          : "${PARSEC_ALEXA_INTERNAL_TOKEN:?Missing prod Environment secret PARSEC_ALEXA_INTERNAL_TOKEN}"
+          : "${ALEXA_SKILL_ID:?Missing prod Environment variable ALEXA_SKILL_ID}"
           sam build
           sam deploy --s3-bucket aws-sam-cli-managed-default-samclisourcebucket-6ubrdltuq3jw \
             --no-resolve-s3 \
