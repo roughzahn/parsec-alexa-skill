@@ -53,8 +53,8 @@ Before deployment:
 1. Create or finish the private Alexa Custom Skill in the Alexa Developer Console.
 2. Enable the Audio Player interface.
 3. Set the skill endpoint to the Lambda ARN produced by SAM.
-4. Configure the Lambda environment with the Gateway URL, dedicated Alexa token and skill ID.
-5. Configure the same dedicated token on the Parsec Gateway using `PARSEC_ALEXA_INTERNAL_TOKEN`.
+4. Configure the same dedicated token on the Parsec Gateway using `PARSEC_ALEXA_INTERNAL_TOKEN`.
+5. Run the manual workflow only after the `prod` Environment variables and secrets are present and production deployment is explicitly approved.
 
 The skill manifest template is in `skill-package/skill.json.template`. Replace the placeholder Lambda account ID before importing it. The de-DE interaction model is in `skill-package/interactionModels/custom/de-DE.json`.
 
