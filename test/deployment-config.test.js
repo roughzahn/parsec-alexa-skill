@@ -28,3 +28,7 @@ test('Gateway URL remains versioned and the Lambda token remains a NoEcho SAM pa
   assert.match(client, /DEFAULT_GATEWAY_URL = 'https:\/\/vmd147195\.contaboserver\.net'/);
   assert.match(readme, /GitHub Environment `prod`/);
 });
+
+test('production Lambda enables Groq intent execution', () => {
+  assert.ok(template.includes("PARSEC_INTENT_EXECUTION_ENABLED: 'true'"));
+});

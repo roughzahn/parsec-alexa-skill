@@ -32,6 +32,7 @@ Resources:
           PARSEC_GATEWAY_BASE_URL: !Ref ParsecGatewayBaseUrl
           PARSEC_ALEXA_INTERNAL_TOKEN: !Ref ParsecAlexaInternalToken
           ALEXA_SKILL_ID: !Ref AlexaSkillId
+          PARSEC_INTENT_EXECUTION_ENABLED: 'true'
       Policies:
         - AWSLambdaBasicExecutionRole
 
