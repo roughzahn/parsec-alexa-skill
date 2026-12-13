@@ -313,7 +313,7 @@ test('Groq active planning receives the previous Alexa conversation turns', asyn
       intent: {
         name: 'SearchAndPlayIntent',
         confirmationStatus: 'NONE',
-        slots: { query: { name: 'query', value: 'etwas ruhiger bitte', confirmationStatus: 'NONE' } }
+        slots: { query: { name: 'query', value: 'nicht ganz so hektisch', confirmationStatus: 'NONE' } }
       }
     }, true, {
       parsecConversationHistory: [
@@ -323,6 +323,7 @@ test('Groq active planning receives the previous Alexa conversation turns', asyn
     }));
 
     const routeCall = calls.filter(call => call.url === '/api/v1/intent/route').at(-1);
+    assert.equal(routeCall.body.utterance, 'nicht ganz so hektisch');
     assert.deepEqual(routeCall.body.history, [
       { role: 'user', content: 'Spiel etwas von Daft Punk.' },
       { role: 'assistant', content: 'Gerne, ich suche etwas von Daft Punk.' }

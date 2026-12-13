@@ -12,6 +12,7 @@
             }
           ],
           "samples": [
+            "und {query}",
             "spiele {query}",
             "spiel {query}",
             "spiel mir {query}",

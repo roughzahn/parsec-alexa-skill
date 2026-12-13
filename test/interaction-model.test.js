@@ -11,6 +11,7 @@ test('free-form music intent captures natural German command lead-ins', () => {
   assert.ok(intent, 'SearchAndPlayIntent must exist');
   assert.ok(intent.slots.some(slot => slot.name === 'query' && slot.type === 'AMAZON.SearchQuery'));
   for (const sample of [
+    'und {query}',
     'mach {query}',
     'mach mal {query}',
     'sag mir {query}',
