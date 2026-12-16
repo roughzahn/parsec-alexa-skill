@@ -182,19 +182,16 @@ async function searchAndPlay(handlerInput, query, semanticQuery = null, queryTyp
   const deviceId = deviceIdFrom(handlerInput);
   if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
 
-  if (typeof semanticQuery !== 'string' || !semanticQuery.trim()) {
-    setCommandOutcome(handlerInput, 'MISSING_CLAP_QUERY', { effectiveQuery: query });
-    return speechResponse(handlerInput,
-      'Ich konnte deine Anfrage nicht zuverlässig für die Musiksuche vorbereiten. Bitte versuche es noch einmal.', false);
-  }
-  const search = await parsec.search(query, semanticQuery.trim());
+  const actualSemanticQuery = typeof semanticQuery === 'string' && semanticQuery.trim()
+    ? semanticQuery.trim() : query;
+  const search = await parsec.search(query, actualSemanticQuery);
   const results = Array.isArray(search?.results) ? search.results : [];
   const candidates = results.filter(item => item && item.trackId);
   const tracks = candidates.filter(item => isRequestedMusicMatch(item, query, queryType)).slice(0, 20);
   const noSpecificMatch = candidates.length > 0 && tracks.length === 0 && queryType !== 'DISCOVERY';
   setCommandOutcome(handlerInput, noSpecificMatch ? 'NO_MATCHING_TRACK' : (tracks.length ? 'MATCHES_FOUND' : 'NO_RESULTS'), {
     effectiveQuery: query,
-    ...(semanticQuery && semanticQuery !== query ? { semanticQuery } : {}),
+    ...(actualSemanticQuery !== query ? { semanticQuery: actualSemanticQuery } : {}),
     search: {
       seconds: Number(search?.seconds || 0),
       resultCount: results.length,
