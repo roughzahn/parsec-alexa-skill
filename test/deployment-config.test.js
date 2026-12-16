@@ -44,4 +44,6 @@ test('production deploy verifies a real Groq-backed intent route after Lambda de
   assert.match(workflow, /intent == "SEARCH_AND_PLAY"/);
   assert.match(workflow, /requiresClarification == false/);
   assert.match(workflow, /parameters\.clapQuery/);
+  assert.match(workflow, /parameters\.queryType == "DISCOVERY"/);
+  assert.ok(workflow.includes('/api/v1/intent/route")"'), 'Health-check command substitution must close both the URL and outer shell quote.');
 });
