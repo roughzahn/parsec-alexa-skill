@@ -279,7 +279,7 @@ test('Groq active planning sends German metadata query and English CLAP query se
   const previousPayload = intentRouterPayload;
   intentRouterPayload = {
     intent: 'SEARCH_AND_PLAY', confidence: 0.96,
-    parameters: { query: 'entspannte Jazzmusik ohne Gesang', clapQuery: 'relaxing instrumental jazz music, no vocals' },
+    parameters: { query: 'entspannte Jazzmusik ohne Gesang', clapQuery: 'relaxing instrumental jazz music, no vocals', queryType: 'DISCOVERY' },
     requiresClarification: false, clarificationQuestion: null
   };
   try {
@@ -623,7 +623,7 @@ test('SimilarMusicIntent uses Groq English CLAP text while retaining the German 
   const previousPayload = intentRouterPayload;
   intentRouterPayload = {
     intent: 'PLAY_SIMILAR', confidence: 0.96,
-    parameters: { query: 'Musik ähnlich wie Daft Punk', clapQuery: 'music similar to Daft Punk' },
+    parameters: { query: 'Musik ähnlich wie Daft Punk', clapQuery: 'music similar to Daft Punk', queryType: 'DISCOVERY' },
     requiresClarification: false, clarificationQuestion: null
   };
   try {
