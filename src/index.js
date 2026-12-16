@@ -158,8 +158,8 @@ function groqFailureResponse(handlerInput, error, context) {
 }
 
 function normalizedMatchTokens(value) {
-  return String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
-    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\\s+/)
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/)
     .filter(token => token && !new Set([
       'a','an','the','by','from','song','track','music','of','and','with',
       'ein','eine','einen','einem','der','die','das','von','mit','zu','zum','zur','lied','titel'
