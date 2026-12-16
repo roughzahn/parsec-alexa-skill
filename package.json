@@ -1,6 +1,6 @@
 {
   "name": "parsec-alexa-skill",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "private": true,
   "description": "German Alexa skill adapter for Parsec music search and playback",
   "main": "src/index.js",

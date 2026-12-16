@@ -146,6 +146,17 @@ function speechResponse(handlerInput, speech, endSession = true) {
     .getResponse();
 }
 
+function groqFailureResponse(handlerInput, error, context) {
+  const message = error && error.message ? String(error.message) : 'unknown error';
+  const status = Number.isInteger(error?.status) ? error.status : null;
+  setCommandOutcome(handlerInput, 'GROQ_INTENT_FAILED', {
+    groqError: { message, status, context }
+  });
+  console.error('Groq intent request failed:', context, message);
+  return speechResponse(handlerInput,
+    'Der Groq-Aufruf ist fehlgeschlagen. Ich kann deine Musiksuche deshalb nicht ausf\u00fchren.', false);
+}
+
 async function searchAndPlay(handlerInput, query, semanticQuery = null) {
   const deviceId = deviceIdFrom(handlerInput);
   if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
@@ -278,8 +289,8 @@ const SearchAndPlayIntentHandler = {
           history,
           handlerInput.requestEnvelope.session?.sessionId || request.requestId
         );
-        if (plan) {
-          setCommandOutcome(handlerInput, 'GROQ_INTENT_PLANNED', {
+        if (!plan) throw new Error('Groq intent router returned no intent plan');
+        setCommandOutcome(handlerInput, 'GROQ_INTENT_PLANNED', {
             intentPlan: {
               status: plan.requiresClarification || plan.intent === 'UNKNOWN' ? 'CLARIFICATION' : 'ACCEPTED',
               intent: plan.intent || 'UNKNOWN',
@@ -290,7 +301,7 @@ const SearchAndPlayIntentHandler = {
           });
           if (plan.requiresClarification || plan.intent === 'UNKNOWN') {
             return speechResponse(handlerInput,
-              plan.clarificationQuestion || 'Was möchtest du hören?', false);
+              plan.clarificationQuestion || 'Was m\u00f6chtest du h\u00f6ren?', false);
           }
           if (plan.intent === 'SEARCH_AND_PLAY' && typeof plan.parameters?.query === 'string'
               && plan.parameters.query.trim()) {
@@ -299,7 +310,7 @@ const SearchAndPlayIntentHandler = {
           }
           if (plan.intent === 'PLAY_SIMILAR' && typeof plan.parameters?.query === 'string'
               && plan.parameters.query.trim()) {
-            return searchAndPlay(handlerInput, 'Musik ähnlich wie ' + plan.parameters.query.trim(),
+            return searchAndPlay(handlerInput, 'Musik \u00e4hnlich wie ' + plan.parameters.query.trim(),
               typeof plan.parameters.clapQuery === 'string' ? plan.parameters.clapQuery.trim() : null);
           }
           if (plan.intent === 'NOW_PLAYING') return reportNowPlaying(handlerInput);
@@ -316,11 +327,9 @@ const SearchAndPlayIntentHandler = {
             return executePlaybackCommand(handlerInput, playbackCommands[plan.intent]);
           }
           return speechResponse(handlerInput,
-            'Diesen Wunsch kann ich noch nicht sicher ausführen. Was möchtest du tun?', false);
-        }
+            'Diesen Wunsch kann ich noch nicht sicher ausf\u00fchren. Was m\u00f6chtest du tun?', false);
       } catch (error) {
-        setCommandOutcome(handlerInput, 'GROQ_INTENT_UNAVAILABLE');
-        console.warn('Groq intent planning failed; using the existing search path:', error.message);
+        return groqFailureResponse(handlerInput, error, 'SEARCH_AND_PLAY');
       }
     }
 
@@ -345,7 +354,15 @@ const SimilarMusicIntentHandler = {
         const request = handlerInput.requestEnvelope.request || {};
         const plan = await parsec.routeIntent(query, history,
           handlerInput.requestEnvelope.session?.sessionId || request.requestId);
-        if (plan && !plan.requiresClarification && ['PLAY_SIMILAR', 'SEARCH_AND_PLAY'].includes(plan.intent)
+        if (!plan) throw new Error('Groq intent router returned no intent plan');
+        if (plan.requiresClarification || plan.intent === 'UNKNOWN') {
+          setCommandOutcome(handlerInput, 'GROQ_INTENT_PLANNED', {
+            intentPlan: { status: 'CLARIFICATION', intent: plan.intent || 'UNKNOWN', confidence: Number(plan.confidence || 0) }
+          });
+          return speechResponse(handlerInput,
+              plan.clarificationQuestion || 'Was m\u00f6chtest du h\u00f6ren?', false);
+        }
+        if (['PLAY_SIMILAR', 'SEARCH_AND_PLAY'].includes(plan.intent)
             && typeof plan.parameters?.query === 'string' && plan.parameters.query.trim()) {
           setCommandOutcome(handlerInput, 'GROQ_INTENT_PLANNED', {
             intentPlan: {
@@ -359,9 +376,10 @@ const SimilarMusicIntentHandler = {
             typeof plan.parameters.clapQuery === 'string' ? plan.parameters.clapQuery.trim() : null);
         }
       } catch (error) {
-        setCommandOutcome(handlerInput, 'GROQ_INTENT_UNAVAILABLE');
-        console.warn('Groq similarity planning failed; using the existing search path:', error.message);
+        return groqFailureResponse(handlerInput, error, 'SIMILAR_MUSIC');
       }
+      return groqFailureResponse(handlerInput,
+        new Error('Groq returned an unsupported intent for similar-music search'), 'SIMILAR_MUSIC');
     }
     return searchAndPlay(handlerInput, query);
   }

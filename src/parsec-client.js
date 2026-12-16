@@ -89,7 +89,7 @@ function createParsecClient(options = {}) {
 
     routeIntent(utterance, history = [], conversationId = null) {
       const intentToken = process.env.PARSEC_INTENT_INTERNAL_TOKEN || '';
-      if (!intentToken) return Promise.resolve(null);
+      if (!intentToken) throw new Error('PARSEC_INTENT_INTERNAL_TOKEN is not configured');
       return request('/api/v1/intent/route', {
         method: 'POST',
         auth: true,
