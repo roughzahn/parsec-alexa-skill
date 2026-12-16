@@ -9,6 +9,7 @@ let baseUrl;
 let lambda;
 let encodedToken;
 const calls = [];
+let searchResponseResults = [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }];
 let intentRouterStatus = 200;
 let intentRouterPayload = {
   intent: 'SEARCH_AND_PLAY', confidence: 0.93,
@@ -86,7 +87,7 @@ test.before(async () => {
       return sendJson(res, 200, {
         query: body.query,
         seconds: 0.02,
-        results: [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }]
+        results: searchResponseResults
       });
     }
 
@@ -762,7 +763,7 @@ test('specific track requests never play a semantically related but different tr
   }
 });
 
-test('specific track request plays only when title and artist match the request', async () => {
+test('specific track request plays when title and artist match the request', async () => {
   process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
   process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
   const previousPayload = intentRouterPayload;
@@ -775,9 +776,8 @@ test('specific track request plays only when title and artist match the request'
     },
     requiresClarification: false, clarificationQuestion: null
   };
-  const originalSearch = global.fetch;
+  searchResponseResults = [{ trackId: 'track-panda', title: 'Panda', artist: 'Desiigner' }];
   try {
-    // The test server's standard metadata result does not match the requested track.
     const response = await invoke(envelope({
       type: 'IntentRequest',
       intent: {
@@ -786,9 +786,10 @@ test('specific track request plays only when title and artist match the request'
         slots: { query: { name: 'query', value: 'Panda von Desiigner', confirmationStatus: 'NONE' } }
       }
     }));
-    assert.match(response.response.outputSpeech.ssml, /keinen passenden Titel oder Künstler gefunden/);
-    assert.equal(response.response.directives, undefined);
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    assert.match(response.response.outputSpeech.ssml, /Test Song/);
   } finally {
+    searchResponseResults = [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }];
     intentRouterPayload = previousPayload;
     process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
     delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
