@@ -312,6 +312,73 @@ test('Groq active planning sends German metadata query and English CLAP query se
   }
 });
 
+test('Groq HTTP failure stops search and tells Alexa that the Groq call failed', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  intentRouterStatus = 401;
+  const searchCountBefore = calls.filter(call => call.url === '/api/v1/search/alexa').length;
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: { name: 'SearchAndPlayIntent', confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'kraftvoller Metal', confirmationStatus: 'NONE' } } }
+    }));
+    assert.match(response.response.outputSpeech.ssml, /Groq-Aufruf ist fehlgeschlagen/);
+    assert.equal(response.response.directives?.length || 0, 0);
+    assert.equal(calls.filter(call => call.url === '/api/v1/search/alexa').length, searchCountBefore);
+    const diagnostic = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1).body;
+    assert.equal(diagnostic.outcome, 'GROQ_INTENT_FAILED');
+    assert.equal(diagnostic.groqError.status, 401);
+  } finally {
+    intentRouterStatus = 200;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
+test('Missing Groq token is a hard failure and never falls back to German search', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  const searchCountBefore = calls.filter(call => call.url === '/api/v1/search/alexa').length;
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: { name: 'SearchAndPlayIntent', confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'Jazz', confirmationStatus: 'NONE' } } }
+    }));
+    assert.match(response.response.outputSpeech.ssml, /Groq-Aufruf ist fehlgeschlagen/);
+    assert.equal(calls.filter(call => call.url === '/api/v1/search/alexa').length, searchCountBefore);
+    const diagnostic = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1).body;
+    assert.equal(diagnostic.outcome, 'GROQ_INTENT_FAILED');
+    assert.match(diagnostic.groqError.message, /TOKEN is not configured/);
+  } finally {
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+  }
+});
+
+test('SimilarMusicIntent also stops when Groq is unavailable', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  intentRouterStatus = 401;
+  const searchCountBefore = calls.filter(call => call.url === '/api/v1/search/alexa').length;
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: { name: 'SimilarMusicIntent', confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'Daft Punk', confirmationStatus: 'NONE' } } }
+    }));
+    assert.match(response.response.outputSpeech.ssml, /Groq-Aufruf ist fehlgeschlagen/);
+    assert.equal(calls.filter(call => call.url === '/api/v1/search/alexa').length, searchCountBefore);
+    const diagnostic = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1).body;
+    assert.equal(diagnostic.outcome, 'GROQ_INTENT_FAILED');
+    assert.equal(diagnostic.groqError.status, 401);
+  } finally {
+    intentRouterStatus = 200;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
 test('Groq active planning receives the previous Alexa conversation turns', async () => {
   process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
   process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
