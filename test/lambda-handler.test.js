@@ -273,9 +273,15 @@ test('Alexa diagnostics contain the recognized slot, effective query and ranked 
 });
 
 
-test('Groq active planning supplies the effective free-text search query', async () => {
+test('Groq active planning sends German metadata query and English CLAP query separately', async () => {
   process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
   process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const previousPayload = intentRouterPayload;
+  intentRouterPayload = {
+    intent: 'SEARCH_AND_PLAY', confidence: 0.96,
+    parameters: { query: 'entspannte Jazzmusik ohne Gesang', clapQuery: 'relaxing instrumental jazz music, no vocals' },
+    requiresClarification: false, clarificationQuestion: null
+  };
   try {
     const response = await invoke(envelope({
       type: 'IntentRequest',
@@ -293,12 +299,14 @@ test('Groq active planning supplies the effective free-text search query', async
       conversationId: 'alexa-session-test'
     });
     const searchCall = calls.filter(call => call.url === '/api/v1/search/alexa').at(-1);
-    assert.deepEqual(searchCall.body, { query: 'kraftvoller Metal' });
+    assert.deepEqual(searchCall.body, { query: 'entspannte Jazzmusik ohne Gesang', semanticQuery: 'relaxing instrumental jazz music, no vocals' });
     const diagnosticCall = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1);
     assert.deepEqual(diagnosticCall.body.intentPlan, {
-      status: 'ACCEPTED', intent: 'SEARCH_AND_PLAY', confidence: 0.93
+      status: 'ACCEPTED', intent: 'SEARCH_AND_PLAY', confidence: 0.96,
+      clapQuery: 'relaxing instrumental jazz music, no vocals'
     });
   } finally {
+    intentRouterPayload = previousPayload;
     process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
     delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
   }
@@ -539,6 +547,37 @@ test('SimilarMusicIntent adds a German similarity prompt before sending it to CL
   assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
   const searchCalls = calls.filter(call => call.url === '/api/v1/search/alexa');
   assert.deepEqual(searchCalls.at(-1).body, { query: 'Musik ähnlich wie Daft Punk' });
+});
+
+
+test('SimilarMusicIntent uses Groq English CLAP text while retaining the German metadata query', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const previousPayload = intentRouterPayload;
+  intentRouterPayload = {
+    intent: 'PLAY_SIMILAR', confidence: 0.96,
+    parameters: { query: 'Musik ähnlich wie Daft Punk', clapQuery: 'music similar to Daft Punk' },
+    requiresClarification: false, clarificationQuestion: null
+  };
+  try {
+    await invoke(envelope({
+      type: 'IntentRequest',
+      intent: { name: 'SimilarMusicIntent', confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'Daft Punk', confirmationStatus: 'NONE' } } }
+    }));
+    const routeCall = calls.filter(call => call.url === '/api/v1/intent/route').at(-1);
+    assert.equal(routeCall.body.utterance, 'Musik ähnlich wie Daft Punk');
+    const searchCall = calls.filter(call => call.url === '/api/v1/search/alexa').at(-1);
+    assert.deepEqual(searchCall.body, {
+      query: 'Musik ähnlich wie Daft Punk', semanticQuery: 'music similar to Daft Punk'
+    });
+    const diagnosticCall = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1);
+    assert.equal(diagnosticCall.body.intentPlan.clapQuery, 'music similar to Daft Punk');
+  } finally {
+    intentRouterPayload = previousPayload;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
 });
 
 test('ListPlaylistsIntent reads playlist names from the Gateway', async () => {

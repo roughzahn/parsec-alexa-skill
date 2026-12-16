@@ -30,6 +30,20 @@ test('search sends the free-text query to the Gateway', async () => {
   assert.equal(captured.options.headers.Authorization, 'Bearer test-secret');
 });
 
+
+test('search sends the original metadata query separately from the English semantic query', async () => {
+  let captured;
+  const client = createParsecClient({
+    baseUrl: 'https://gateway.example', token: 'test-secret',
+    fetchImpl: async (url, options) => { captured = { url, options }; return response({ results: [] }); }
+  });
+  await client.search('entspannte Jazzmusik ohne Gesang', 'relaxing instrumental jazz music, no vocals');
+  assert.deepEqual(JSON.parse(captured.options.body), {
+    query: 'entspannte Jazzmusik ohne Gesang',
+    semanticQuery: 'relaxing instrumental jazz music, no vocals'
+  });
+});
+
 test('random library playback uses the dedicated Alexa bearer token', async () => {
   let captured;
   const client = createParsecClient({

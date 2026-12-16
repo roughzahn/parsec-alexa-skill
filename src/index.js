@@ -146,15 +146,16 @@ function speechResponse(handlerInput, speech, endSession = true) {
     .getResponse();
 }
 
-async function searchAndPlay(handlerInput, query) {
+async function searchAndPlay(handlerInput, query, semanticQuery = null) {
   const deviceId = deviceIdFrom(handlerInput);
   if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
 
-  const search = await parsec.search(query);
+  const search = await parsec.search(query, semanticQuery);
   const results = Array.isArray(search?.results) ? search.results : [];
   const tracks = results.filter(item => item && item.trackId).slice(0, 20);
   setCommandOutcome(handlerInput, tracks.length ? 'MATCHES_FOUND' : 'NO_RESULTS', {
     effectiveQuery: query,
+    ...(semanticQuery && semanticQuery !== query ? { semanticQuery } : {}),
     search: {
       seconds: Number(search?.seconds || 0),
       resultCount: results.length,
@@ -282,7 +283,9 @@ const SearchAndPlayIntentHandler = {
             intentPlan: {
               status: plan.requiresClarification || plan.intent === 'UNKNOWN' ? 'CLARIFICATION' : 'ACCEPTED',
               intent: plan.intent || 'UNKNOWN',
-              confidence: Number(plan.confidence || 0)
+              confidence: Number(plan.confidence || 0),
+              ...(typeof plan.parameters?.clapQuery === 'string' && plan.parameters.clapQuery.trim()
+                ? { clapQuery: plan.parameters.clapQuery.trim() } : {})
             }
           });
           if (plan.requiresClarification || plan.intent === 'UNKNOWN') {
@@ -291,11 +294,13 @@ const SearchAndPlayIntentHandler = {
           }
           if (plan.intent === 'SEARCH_AND_PLAY' && typeof plan.parameters?.query === 'string'
               && plan.parameters.query.trim()) {
-            return searchAndPlay(handlerInput, plan.parameters.query.trim());
+            return searchAndPlay(handlerInput, plan.parameters.query.trim(),
+              typeof plan.parameters.clapQuery === 'string' ? plan.parameters.clapQuery.trim() : null);
           }
           if (plan.intent === 'PLAY_SIMILAR' && typeof plan.parameters?.query === 'string'
               && plan.parameters.query.trim()) {
-            return searchAndPlay(handlerInput, 'Musik ähnlich wie ' + plan.parameters.query.trim());
+            return searchAndPlay(handlerInput, 'Musik ähnlich wie ' + plan.parameters.query.trim(),
+              typeof plan.parameters.clapQuery === 'string' ? plan.parameters.clapQuery.trim() : null);
           }
           if (plan.intent === 'NOW_PLAYING') return reportNowPlaying(handlerInput);
           if (plan.intent === 'PLAY_PLAYLIST') {
@@ -331,7 +336,34 @@ const SimilarMusicIntentHandler = {
   async handle(handlerInput) {
     const reference = handlerInput.requestEnvelope.request.intent.slots?.query?.value?.trim();
     if (!reference) { setCommandOutcome(handlerInput, 'MISSING_SLOT'); return speechResponse(handlerInput, 'Zu welchem Titel oder Künstler soll ich ähnliche Musik finden?', false); }
-    return searchAndPlay(handlerInput, `Musik ähnlich wie ${reference}`);
+    const query = `Musik ähnlich wie ${reference}`;
+    if (process.env.PARSEC_INTENT_EXECUTION_ENABLED === 'true') {
+      try {
+        const sessionAttributes = handlerInput.attributesManager.getSessionAttributes();
+        const history = Array.isArray(sessionAttributes.parsecConversationHistory)
+          ? sessionAttributes.parsecConversationHistory.slice(-8) : [];
+        const request = handlerInput.requestEnvelope.request || {};
+        const plan = await parsec.routeIntent(query, history,
+          handlerInput.requestEnvelope.session?.sessionId || request.requestId);
+        if (plan && !plan.requiresClarification && ['PLAY_SIMILAR', 'SEARCH_AND_PLAY'].includes(plan.intent)
+            && typeof plan.parameters?.query === 'string' && plan.parameters.query.trim()) {
+          setCommandOutcome(handlerInput, 'GROQ_INTENT_PLANNED', {
+            intentPlan: {
+              status: 'ACCEPTED', intent: plan.intent,
+              confidence: Number(plan.confidence || 0),
+              ...(typeof plan.parameters.clapQuery === 'string' && plan.parameters.clapQuery.trim()
+                ? { clapQuery: plan.parameters.clapQuery.trim() } : {})
+            }
+          });
+          return searchAndPlay(handlerInput, plan.parameters.query.trim(),
+            typeof plan.parameters.clapQuery === 'string' ? plan.parameters.clapQuery.trim() : null);
+        }
+      } catch (error) {
+        setCommandOutcome(handlerInput, 'GROQ_INTENT_UNAVAILABLE');
+        console.warn('Groq similarity planning failed; using the existing search path:', error.message);
+      }
+    }
+    return searchAndPlay(handlerInput, query);
   }
 };
 
