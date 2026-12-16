@@ -36,3 +36,12 @@ test('production Lambda enables Groq intent execution and passes the intent toke
   assert.match(workflow, /ParsecIntentInternalToken=\$\{PARSEC_INTENT_INTERNAL_TOKEN\}/);
   assert.match(client, /process\.env\.PARSEC_INTENT_INTERNAL_TOKEN/);
 });
+
+test('production deploy verifies a real Groq-backed intent route after Lambda deployment', () => {
+  assert.match(workflow, /name: Verify production Groq intent routing/);
+  assert.match(workflow, /PARSEC_INTENT_INTERNAL_TOKEN: \$\{\{ secrets\.PARSEC_INTENT_INTERNAL_TOKEN \}\}/);
+  assert.match(workflow, /\/api\/v1\/intent\/route/);
+  assert.match(workflow, /intent == "SEARCH_AND_PLAY"/);
+  assert.match(workflow, /requiresClarification == false/);
+  assert.match(workflow, /parameters\.clapQuery/);
+});
