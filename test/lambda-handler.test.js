@@ -9,10 +9,11 @@ let baseUrl;
 let lambda;
 let encodedToken;
 const calls = [];
+let searchResponseResults = [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }];
 let intentRouterStatus = 200;
 let intentRouterPayload = {
   intent: 'SEARCH_AND_PLAY', confidence: 0.93,
-  parameters: { query: 'kraftvoller Metal' },
+  parameters: { query: 'kraftvoller Metal', clapQuery: 'powerful metal music', queryType: 'DISCOVERY' },
   requiresClarification: false, clarificationQuestion: null
 };
 
@@ -86,7 +87,7 @@ test.before(async () => {
       return sendJson(res, 200, {
         query: body.query,
         seconds: 0.02,
-        results: [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }]
+        results: searchResponseResults
       });
     }
 
@@ -279,7 +280,7 @@ test('Groq active planning sends German metadata query and English CLAP query se
   const previousPayload = intentRouterPayload;
   intentRouterPayload = {
     intent: 'SEARCH_AND_PLAY', confidence: 0.96,
-    parameters: { query: 'entspannte Jazzmusik ohne Gesang', clapQuery: 'relaxing instrumental jazz music, no vocals' },
+    parameters: { query: 'entspannte Jazzmusik ohne Gesang', clapQuery: 'relaxing instrumental jazz music, no vocals', queryType: 'DISCOVERY' },
     requiresClarification: false, clarificationQuestion: null
   };
   try {
@@ -623,7 +624,7 @@ test('SimilarMusicIntent uses Groq English CLAP text while retaining the German 
   const previousPayload = intentRouterPayload;
   intentRouterPayload = {
     intent: 'PLAY_SIMILAR', confidence: 0.96,
-    parameters: { query: 'Musik ähnlich wie Daft Punk', clapQuery: 'music similar to Daft Punk' },
+    parameters: { query: 'Musik ähnlich wie Daft Punk', clapQuery: 'music similar to Daft Punk', queryType: 'DISCOVERY' },
     requiresClarification: false, clarificationQuestion: null
   };
   try {
@@ -720,4 +721,78 @@ test('Pause command resolves the active session by Echo device', async () => {
   const commandCall = calls.find(call => call.url === '/api/v1/alexa/playback/sessions/session-123/commands');
   assert.equal(commandCall.body.expectedVersion, 3);
   assert.equal(commandCall.body.playbackToken, 'gateway-token-2');
+});
+
+
+test('specific track requests never play a semantically related but different track', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const previousPayload = intentRouterPayload;
+  intentRouterPayload = {
+    intent: 'SEARCH_AND_PLAY', confidence: 0.95,
+    parameters: {
+      query: 'Panda von Desiigner',
+      clapQuery: 'Panda by Desiigner',
+      queryType: 'SPECIFIC_TRACK'
+    },
+    requiresClarification: false, clarificationQuestion: null
+  };
+  const playbackCallsBefore = calls.filter(call => call.url === '/api/v1/alexa/playback/sessions' && call.method === 'POST').length;
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'dieses eine Lied von Designer mit dem Namen Panda', confirmationStatus: 'NONE' } }
+      }
+    }));
+
+    assert.match(response.response.outputSpeech.ssml, /keinen passenden Titel oder Künstler gefunden/);
+    assert.equal(response.response.directives, undefined);
+    const playbackCallsAfter = calls.filter(call => call.url === '/api/v1/alexa/playback/sessions' && call.method === 'POST').length;
+    assert.equal(playbackCallsAfter, playbackCallsBefore);
+    const searchCall = calls.filter(call => call.url === '/api/v1/search/alexa').at(-1);
+    assert.deepEqual(searchCall.body, {
+      query: 'Panda von Desiigner',
+      semanticQuery: 'Panda by Desiigner'
+    });
+  } finally {
+    intentRouterPayload = previousPayload;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
+test('specific track request plays when title and artist match the request', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const previousPayload = intentRouterPayload;
+  intentRouterPayload = {
+    intent: 'SEARCH_AND_PLAY', confidence: 0.95,
+    parameters: {
+      query: 'Panda von Desiigner',
+      clapQuery: 'Panda by Desiigner',
+      queryType: 'SPECIFIC_TRACK'
+    },
+    requiresClarification: false, clarificationQuestion: null
+  };
+  searchResponseResults = [{ trackId: 'track-panda', title: 'Panda', artist: 'Desiigner' }];
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'Panda von Desiigner', confirmationStatus: 'NONE' } }
+      }
+    }));
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    assert.match(response.response.outputSpeech.ssml, /Test Song/);
+  } finally {
+    searchResponseResults = [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }];
+    intentRouterPayload = previousPayload;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
 });
