@@ -737,6 +737,7 @@ test('specific track requests never play a semantically related but different tr
     },
     requiresClarification: false, clarificationQuestion: null
   };
+  const playbackCallsBefore = calls.filter(call => call.url === '/api/v1/alexa/playback/sessions' && call.method === 'POST').length;
   try {
     const response = await invoke(envelope({
       type: 'IntentRequest',
@@ -749,8 +750,8 @@ test('specific track requests never play a semantically related but different tr
 
     assert.match(response.response.outputSpeech.ssml, /keinen passenden Titel oder Künstler gefunden/);
     assert.equal(response.response.directives, undefined);
-    const playbackCalls = calls.filter(call => call.url === '/api/v1/alexa/playback/sessions' && call.method === 'POST');
-    assert.equal(playbackCalls.length, 0);
+    const playbackCallsAfter = calls.filter(call => call.url === '/api/v1/alexa/playback/sessions' && call.method === 'POST').length;
+    assert.equal(playbackCallsAfter, playbackCallsBefore);
     const searchCall = calls.filter(call => call.url === '/api/v1/search/alexa').at(-1);
     assert.deepEqual(searchCall.body, {
       query: 'Panda von Desiigner',
