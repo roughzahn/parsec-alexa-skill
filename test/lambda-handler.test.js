@@ -328,6 +328,14 @@ test('Groq active planning receives the previous Alexa conversation turns', asyn
       { role: 'user', content: 'Spiel etwas von Daft Punk.' },
       { role: 'assistant', content: 'Gerne, ich suche etwas von Daft Punk.' }
     ]);
+    const diagnosticCall = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1);
+    assert.deepEqual(diagnosticCall.body.groqInput, {
+      utterance: 'nicht ganz so hektisch',
+      history: [
+        { role: 'user', content: 'Spiel etwas von Daft Punk.' },
+        { role: 'assistant', content: 'Gerne, ich suche etwas von Daft Punk.' }
+      ]
+    });
   } finally {
     process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
     delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
