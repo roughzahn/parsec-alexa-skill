@@ -44,6 +44,22 @@ test('search sends the original metadata query separately from the English seman
   });
 });
 
+test('searchTrack uses the dedicated authenticated fuzzy track endpoint', async () => {
+  let captured;
+  const client = createParsecClient({
+    baseUrl: 'https://gateway.example', token: 'test-secret',
+    fetchImpl: async (url, options) => { captured = { url, options }; return response({ results: [] }); }
+  });
+  await client.searchTrack('Desiigner', 'Panda');
+  assert.equal(captured.url, 'https://gateway.example/api/v1/search/track');
+  assert.equal(captured.options.headers.Authorization, 'Bearer test-secret');
+  assert.deepEqual(JSON.parse(captured.options.body), {
+    artist: 'Desiigner',
+    title: 'Panda'
+  });
+});
+
+
 test('random library playback uses the dedicated Alexa bearer token', async () => {
   let captured;
   const client = createParsecClient({
