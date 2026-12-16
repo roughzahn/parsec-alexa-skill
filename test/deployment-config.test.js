@@ -29,6 +29,8 @@ test('Gateway URL remains versioned and the Lambda token remains a NoEcho SAM pa
   assert.match(readme, /GitHub Environment `prod`/);
 });
 
-test('production Lambda enables Groq intent execution', () => {
+test('production Lambda enables Groq intent execution and passes the intent token', () => {
   assert.ok(template.includes("PARSEC_INTENT_EXECUTION_ENABLED: 'true'"));
+  assert.match(template, /PARSEC_INTENT_INTERNAL_TOKEN:\s*!Ref ParsecAlexaInternalToken/);
+  assert.match(client, /process\.env\.PARSEC_INTENT_INTERNAL_TOKEN/);
 });
