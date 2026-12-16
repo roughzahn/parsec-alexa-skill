@@ -52,9 +52,11 @@ jobs:
       - name: Build and deploy Lambda
         env:
           PARSEC_ALEXA_INTERNAL_TOKEN: ${{ secrets.PARSEC_ALEXA_INTERNAL_TOKEN }}
+          PARSEC_INTENT_INTERNAL_TOKEN: ${{ secrets.PARSEC_INTENT_INTERNAL_TOKEN }}
           ALEXA_SKILL_ID: ${{ vars.ALEXA_SKILL_ID }}
         run: |
           : "${PARSEC_ALEXA_INTERNAL_TOKEN:?Missing prod Environment secret PARSEC_ALEXA_INTERNAL_TOKEN}"
+          : "${PARSEC_INTENT_INTERNAL_TOKEN:?Missing prod Environment secret PARSEC_INTENT_INTERNAL_TOKEN}"
           : "${ALEXA_SKILL_ID:?Missing prod Environment variable ALEXA_SKILL_ID}"
           sam build
           sam deploy --s3-bucket aws-sam-cli-managed-default-samclisourcebucket-6ubrdltuq3jw \
@@ -62,4 +64,5 @@ jobs:
             --no-confirm-changeset --no-fail-on-empty-changeset \
             --parameter-overrides \
               "ParsecAlexaInternalToken=${PARSEC_ALEXA_INTERNAL_TOKEN}" \
+              "ParsecIntentInternalToken=${PARSEC_INTENT_INTERNAL_TOKEN}" \
               "AlexaSkillId=${ALEXA_SKILL_ID}"

@@ -23,6 +23,7 @@ The Lambda reads these environment variables:
 
 - `PARSEC_GATEWAY_BASE_URL`: public HTTPS Gateway origin. The production default is versioned in `template.yaml` and `src/parsec-client.js`.
 - `PARSEC_ALEXA_INTERNAL_TOKEN`: dedicated long random bearer token matching the Gateway's `PARSEC_ALEXA_INTERNAL_TOKEN`. Supplied to production Lambda from the GitHub `prod` Environment Secret.
+- `PARSEC_INTENT_INTERNAL_TOKEN`: separate bearer token matching the Gateway's `PARSEC_INTENT_INTERNAL_TOKEN`. Supplied to production Lambda from its own GitHub `prod` Environment Secret.
 - `ALEXA_SKILL_ID`: Alexa skill ID, supplied as a non-secret GitHub `prod` Environment Variable and passed to SAM.
 
 Do not commit integration tokens or AWS credentials.
@@ -44,7 +45,8 @@ Configure these settings in the `prod` Environment:
 
 - `ALEXA_LWA_CLIENT_SECRET`: the matching client secret.
 - `ALEXA_LWA_REFRESH_TOKEN`: a refresh token authorized for Alexa Skill Management API access.
-- `PARSEC_ALEXA_INTERNAL_TOKEN`: dedicated Gateway token; it must exactly match the value configured in the Gateway's `prod` Environment.
+- `PARSEC_ALEXA_INTERNAL_TOKEN`: dedicated Alexa integration token; it must exactly match the Gateway's `PARSEC_ALEXA_INTERNAL_TOKEN`.
+- `PARSEC_INTENT_INTERNAL_TOKEN`: separate intent-routing token; it must exactly match the Gateway's `PARSEC_INTENT_INTERNAL_TOKEN`.
 
 The refresh token can be generated with ASK CLI's `ask util generate-lwa-tokens` command. AWS deployment uses GitHub OIDC with the existing `ParsecAlexaGitHubDeployRole`; do not add static AWS access-key secrets.
 
@@ -53,7 +55,7 @@ Before deployment:
 1. Create or finish the private Alexa Custom Skill in the Alexa Developer Console.
 2. Enable the Audio Player interface.
 3. Set the skill endpoint to the Lambda ARN produced by SAM.
-4. Configure the same dedicated token on the Parsec Gateway using `PARSEC_ALEXA_INTERNAL_TOKEN`.
+4. Configure `PARSEC_ALEXA_INTERNAL_TOKEN` and `PARSEC_INTENT_INTERNAL_TOKEN` on the Parsec Gateway, each matching its dedicated GitHub `prod` Environment Secret.
 5. Run the manual workflow only after the `prod` Environment variables and secrets are present and production deployment is explicitly approved.
 
 The skill manifest template is in `skill-package/skill.json.template`. Replace the placeholder Lambda account ID before importing it. The de-DE interaction model is in `skill-package/interactionModels/custom/de-DE.json`.

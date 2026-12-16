@@ -11,6 +11,10 @@ Parameters:
     Type: String
     NoEcho: true
     Description: Dedicated PARSEC_ALEXA_INTERNAL_TOKEN configured on the Gateway
+  ParsecIntentInternalToken:
+    Type: String
+    NoEcho: true
+    Description: Dedicated PARSEC_INTENT_INTERNAL_TOKEN configured on the Gateway
   AlexaSkillId:
     Type: String
     Description: Alexa skill ID used for Lambda invocation authorization and ASK SDK validation
@@ -31,7 +35,7 @@ Resources:
         Variables:
           PARSEC_GATEWAY_BASE_URL: !Ref ParsecGatewayBaseUrl
           PARSEC_ALEXA_INTERNAL_TOKEN: !Ref ParsecAlexaInternalToken
-          PARSEC_INTENT_INTERNAL_TOKEN: !Ref ParsecAlexaInternalToken
+          PARSEC_INTENT_INTERNAL_TOKEN: !Ref ParsecIntentInternalToken
           ALEXA_SKILL_ID: !Ref AlexaSkillId
           PARSEC_INTENT_EXECUTION_ENABLED: 'true'
       Policies:

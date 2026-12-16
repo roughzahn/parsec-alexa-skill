@@ -11,7 +11,7 @@ const readme = fs.readFileSync('README.md', 'utf8');
 
 test('production Alexa deployment uses only the prod Environment for credentials and variables', () => {
   assert.match(workflow, /^    environment: prod$/m);
-  for (const name of ['ALEXA_LWA_CLIENT_SECRET', 'ALEXA_LWA_REFRESH_TOKEN', 'PARSEC_ALEXA_INTERNAL_TOKEN']) {
+  for (const name of ['ALEXA_LWA_CLIENT_SECRET', 'ALEXA_LWA_REFRESH_TOKEN', 'PARSEC_ALEXA_INTERNAL_TOKEN', 'PARSEC_INTENT_INTERNAL_TOKEN']) {
     assert.ok(workflow.includes('${{ secrets.' + name + ' }}'), 'Missing Environment secret: ' + name);
   }
   for (const name of ['ALEXA_LWA_CLIENT_ID', 'ALEXA_SKILL_ID']) {
@@ -25,12 +25,14 @@ test('production Alexa deployment uses only the prod Environment for credentials
 test('Gateway URL remains versioned and the Lambda token remains a NoEcho SAM parameter', () => {
   assert.match(template, /Default: https:\/\/vmd147195\.contaboserver\.net/);
   assert.match(template, /ParsecAlexaInternalToken:\s*\n\s*Type: String\s*\n\s*NoEcho: true/);
+  assert.match(template, /ParsecIntentInternalToken:\s*\n\s*Type: String\s*\n\s*NoEcho: true/);
   assert.match(client, /DEFAULT_GATEWAY_URL = 'https:\/\/vmd147195\.contaboserver\.net'/);
   assert.match(readme, /GitHub Environment `prod`/);
 });
 
 test('production Lambda enables Groq intent execution and passes the intent token', () => {
   assert.ok(template.includes("PARSEC_INTENT_EXECUTION_ENABLED: 'true'"));
-  assert.match(template, /PARSEC_INTENT_INTERNAL_TOKEN:\s*!Ref ParsecAlexaInternalToken/);
+  assert.match(template, /PARSEC_INTENT_INTERNAL_TOKEN:\s*!Ref ParsecIntentInternalToken/);
+  assert.match(workflow, /ParsecIntentInternalToken=\$\{PARSEC_INTENT_INTERNAL_TOKEN\}/);
   assert.match(client, /process\.env\.PARSEC_INTENT_INTERNAL_TOKEN/);
 });
