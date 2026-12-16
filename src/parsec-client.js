@@ -81,6 +81,12 @@ function createParsecClient(options = {}) {
       return request('/api/v1/search/alexa', { method: 'POST', auth: true, body });
     },
 
+    searchTrack(artist, title) {
+      return request('/api/v1/search/track', {
+        method: 'POST', auth: true, body: { artist, title }
+      });
+    },
+
     recordAlexaCommand(event) {
       return request('/api/v1/alexa/commands', {
         method: 'POST', auth: true, body: event, timeoutMs: 1200

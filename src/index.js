@@ -178,16 +178,47 @@ function isRequestedMusicMatch(track, query, queryType) {
   return queryTokens.every(token => available.has(token));
 }
 
-async function searchAndPlay(handlerInput, query, semanticQuery = null, queryType = 'DISCOVERY') {
+async function searchAndPlay(handlerInput, query, semanticQuery = null, queryType = 'DISCOVERY', trackQuery = null) {
   const deviceId = deviceIdFrom(handlerInput);
   if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
 
   const actualSemanticQuery = typeof semanticQuery === 'string' && semanticQuery.trim()
     ? semanticQuery.trim() : query;
-  const search = await parsec.search(query, actualSemanticQuery);
+  const structuredTrackQuery = queryType === 'SPECIFIC_TRACK'
+    && trackQuery && typeof trackQuery.artist === 'string' && trackQuery.artist.trim()
+    && typeof trackQuery.title === 'string' && trackQuery.title.trim();
+  const search = structuredTrackQuery
+    ? await parsec.searchTrack(trackQuery.artist.trim(), trackQuery.title.trim())
+    : await parsec.search(query, actualSemanticQuery);
   const results = Array.isArray(search?.results) ? search.results : [];
   const candidates = results.filter(item => item && item.trackId);
-  const tracks = candidates.filter(item => isRequestedMusicMatch(item, query, queryType)).slice(0, 20);
+  if (structuredTrackQuery && search?.requiresClarification) {
+    const choices = candidates.slice(0, 2).map(item =>
+      [item.title, item.artist ? `von ${item.artist}` : null].filter(Boolean).join(' ')
+    );
+    const speech = choices.length > 1
+      ? `Ich habe mehrere passende Titel gefunden: ${choices.join(' oder ')}. Welchen meinst du?`
+      : (search.clarificationQuestion || 'Ich habe mehrere ähnlich passende Titel gefunden. Welchen meinst du?');
+    setCommandOutcome(handlerInput, 'CLARIFICATION_REQUIRED', {
+      effectiveQuery: query,
+      structuredTrackQuery: { artist: trackQuery.artist.trim(), title: trackQuery.title.trim() },
+      search: {
+        seconds: Number(search?.seconds || 0),
+        resultCount: results.length,
+        playbackQueueCount: 0,
+        results: results.slice(0, 100)
+      }
+    });
+    return handlerInput.responseBuilder
+      .speak(speech)
+      .reprompt('Bitte nenne den gewünschten Titel.')
+      .withShouldEndSession(false)
+      .getResponse();
+  }
+  // Structured track results have already passed independent artist/title fuzzy thresholds in Search.
+  const tracks = (structuredTrackQuery
+    ? candidates
+    : candidates.filter(item => isRequestedMusicMatch(item, query, queryType))).slice(0, 20);
   const noSpecificMatch = candidates.length > 0 && tracks.length === 0 && queryType !== 'DISCOVERY';
   setCommandOutcome(handlerInput, noSpecificMatch ? 'NO_MATCHING_TRACK' : (tracks.length ? 'MATCHES_FOUND' : 'NO_RESULTS'), {
     effectiveQuery: query,
@@ -323,7 +354,11 @@ const SearchAndPlayIntentHandler = {
               intent: plan.intent || 'UNKNOWN',
               confidence: Number(plan.confidence || 0),
               ...(typeof plan.parameters?.clapQuery === 'string' && plan.parameters.clapQuery.trim()
-                ? { clapQuery: plan.parameters.clapQuery.trim() } : {})
+                ? { clapQuery: plan.parameters.clapQuery.trim() } : {}),
+              ...(typeof plan.parameters?.artist === 'string' && plan.parameters.artist.trim()
+                ? { artist: plan.parameters.artist.trim() } : {}),
+              ...(typeof plan.parameters?.title === 'string' && plan.parameters.title.trim()
+                ? { title: plan.parameters.title.trim() } : {})
             }
           });
           if (plan.requiresClarification || plan.intent === 'UNKNOWN') {
@@ -342,7 +377,11 @@ const SearchAndPlayIntentHandler = {
               return speechResponse(handlerInput,
                 'Die Musiksuche konnte nicht eindeutig vorbereitet werden. Bitte formuliere deinen Wunsch noch einmal.', false);
             }
-            return searchAndPlay(handlerInput, plan.parameters.query.trim(), clapQuery, queryType);
+            const trackQuery = queryType === 'SPECIFIC_TRACK'
+              && typeof plan.parameters.artist === 'string' && plan.parameters.artist.trim()
+              && typeof plan.parameters.title === 'string' && plan.parameters.title.trim()
+              ? { artist: plan.parameters.artist.trim(), title: plan.parameters.title.trim() } : null;
+            return searchAndPlay(handlerInput, plan.parameters.query.trim(), clapQuery, queryType, trackQuery);
           }
           if (plan.intent === 'PLAY_SIMILAR' && typeof plan.parameters?.query === 'string'
               && plan.parameters.query.trim()) {

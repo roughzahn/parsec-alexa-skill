@@ -10,6 +10,7 @@ let lambda;
 let encodedToken;
 const calls = [];
 let searchResponseResults = [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }];
+let trackSearchRequiresClarification = false;
 let intentRouterStatus = 200;
 let intentRouterPayload = {
   intent: 'SEARCH_AND_PLAY', confidence: 0.93,
@@ -88,6 +89,16 @@ test.before(async () => {
         query: body.query,
         seconds: 0.02,
         results: searchResponseResults
+      });
+    }
+
+    if (req.url === '/api/v1/search/track' && req.method === 'POST') {
+      assert.equal(req.headers.authorization, 'Bearer integration-test-token');
+      return sendJson(res, 200, {
+        query: body.title + ' von ' + body.artist,
+        seconds: 0,
+        results: searchResponseResults,
+        requiresClarification: trackSearchRequiresClarification
       });
     }
 
@@ -764,6 +775,51 @@ test('specific track requests never play a semantically related but different tr
   }
 });
 
+test('ambiguous fuzzy track results ask the user instead of starting playback', async () => {
+  const previousPayload = intentRouterPayload;
+  const previousResults = searchResponseResults;
+  intentRouterPayload = {
+    intent: 'SEARCH_AND_PLAY', confidence: 0.96,
+    parameters: {
+      query: 'Panda von Designr', clapQuery: 'Panda by Designr',
+      queryType: 'SPECIFIC_TRACK', artist: 'Designr', title: 'Panda'
+    },
+    requiresClarification: false, clarificationQuestion: null
+  };
+  searchResponseResults = [
+    { trackId: 'track-designer', title: 'Panda', artist: 'Designer' },
+    { trackId: 'track-desiigner', title: 'Panda', artist: 'Desiigner' }
+  ];
+  trackSearchRequiresClarification = true;
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const playbackCount = calls.filter(call => call.url === '/api/v1/alexa/playback/sessions').length;
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent', confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'Panda von Designr', confirmationStatus: 'NONE' } }
+      }
+    }));
+
+    assert.equal(response.response.directives, undefined);
+    assert.match(response.response.outputSpeech.ssml, /Designer/);
+    assert.match(response.response.outputSpeech.ssml, /Desiigner/);
+    assert.match(response.response.outputSpeech.ssml, /Welchen meinst du/);
+    assert.equal(calls.filter(call => call.url === '/api/v1/alexa/playback/sessions').length, playbackCount);
+    const diagnostic = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1).body;
+    assert.equal(diagnostic.outcome, 'CLARIFICATION_REQUIRED');
+    assert.equal(diagnostic.search.playbackQueueCount, 0);
+  } finally {
+    intentRouterPayload = previousPayload;
+    searchResponseResults = previousResults;
+    trackSearchRequiresClarification = false;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
 test('specific track request plays when title and artist match the request', async () => {
   process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
   process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
@@ -773,7 +829,9 @@ test('specific track request plays when title and artist match the request', asy
     parameters: {
       query: 'Panda von Desiigner',
       clapQuery: 'Panda by Desiigner',
-      queryType: 'SPECIFIC_TRACK'
+      queryType: 'SPECIFIC_TRACK',
+      artist: 'Desiigner',
+      title: 'Panda'
     },
     requiresClarification: false, clarificationQuestion: null
   };
@@ -784,11 +842,19 @@ test('specific track request plays when title and artist match the request', asy
       intent: {
         name: 'SearchAndPlayIntent',
         confirmationStatus: 'NONE',
-        slots: { query: { name: 'query', value: 'Panda von Desiigner', confirmationStatus: 'NONE' } }
+        slots: { query: { name: 'query', value: 'dieses eine Lied von Designer mit dem Namen Panda', confirmationStatus: 'NONE' } }
       }
     }));
     assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
     assert.match(response.response.outputSpeech.ssml, /Test Song/);
+    const searchCall = calls.filter(call => call.url === '/api/v1/search/track').at(-1);
+    assert.deepEqual(searchCall.body, {
+      artist: 'Desiigner',
+      title: 'Panda'
+    });
+    const diagnostic = calls.filter(call => call.url === '/api/v1/alexa/commands').at(-1).body;
+    assert.equal(diagnostic.intentPlan.artist, 'Desiigner');
+    assert.equal(diagnostic.intentPlan.title, 'Panda');
   } finally {
     searchResponseResults = [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }];
     intentRouterPayload = previousPayload;
