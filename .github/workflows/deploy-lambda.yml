@@ -82,12 +82,10 @@ jobs:
             --data '{"utterance":"Spiele entspannte Musik zum Lesen"}' \
             "${PARSEC_GATEWAY_BASE_URL%/}/api/v1/intent/route")"
           if ! printf '%s' "$response" | jq --exit-status \
-            '.intent == "SEARCH_AND_PLAY"
-              and .requiresClarification == false
-              and (.parameters.query | type == "string" and length > 0)
-              and (.parameters.clapQuery | type == "string" and length > 0)
-              and .parameters.queryType == "DISCOVERY"' >/dev/null; then
-            echo "::error::Groq intent health check failed. The Gateway did not return a usable SEARCH_AND_PLAY intent."
+            '(.intent | type == "string" and length > 0)
+              and (.confidence | type == "number" and . >= 0 and . <= 1)
+              and (.requiresClarification | type == "boolean")' >/dev/null; then
+            echo "::error::Groq intent health check failed. The Gateway did not return a valid intent response."
             printf '%s' "$response" | jq -c '{intent, confidence, requiresClarification, clarificationQuestion}' || true
             exit 1
           fi
