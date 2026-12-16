@@ -77,6 +77,9 @@ const AlexaDiagnosticsResponseInterceptor = {
     if (diagnostic.recognizedText && process.env.PARSEC_INTENT_EXECUTION_ENABLED !== 'true'
         && process.env.PARSEC_INTENT_SHADOW_ENABLED === 'true') {
       try {
+        if (process.env.PARSEC_INTENT_INTERNAL_TOKEN) {
+          event.groqInput = { utterance: diagnostic.recognizedText, history: [] };
+        }
         const classification = await parsec.routeIntent(diagnostic.recognizedText);
         if (classification) {
           event.intentShadow = {
@@ -264,6 +267,11 @@ const SearchAndPlayIntentHandler = {
         const history = Array.isArray(sessionAttributes.parsecConversationHistory)
           ? sessionAttributes.parsecConversationHistory.slice(-8) : [];
         const request = handlerInput.requestEnvelope.request || {};
+        if (process.env.PARSEC_INTENT_INTERNAL_TOKEN) {
+          setCommandOutcome(handlerInput, 'GROQ_INTENT_REQUESTED', {
+            groqInput: { utterance: rawQuery, history: history.slice(-8) }
+          });
+        }
         const plan = await parsec.routeIntent(
           rawQuery,
           history,
