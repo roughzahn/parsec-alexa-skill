@@ -862,3 +862,37 @@ test('specific track request plays when title and artist match the request', asy
     delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
   }
 });
+
+
+test('artist-only requests search by the canonical artist name and play only that artist', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const previousPayload = intentRouterPayload;
+  const previousResults = searchResponseResults;
+  intentRouterPayload = {
+    intent: 'SEARCH_AND_PLAY', confidence: 0.94,
+    parameters: { query: 'von rammstein', clapQuery: 'Rammstein', queryType: 'ARTIST', artist: 'Rammstein' },
+    requiresClarification: false, clarificationQuestion: null
+  };
+  searchResponseResults = [
+    { trackId: 'rammstein-1', title: 'Sonne', artist: 'Rammstein' },
+    { trackId: 'other-1', title: 'Sonne', artist: 'Other Artist' }
+  ];
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: { name: 'SearchAndPlayIntent', confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'von Rammstein', confirmationStatus: 'NONE' } } }
+    }));
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    const searchCall = calls.filter(call => call.url === '/api/v1/search/alexa').at(-1);
+    assert.deepEqual(searchCall.body, { query: 'Rammstein' });
+    const playbackCall = calls.filter(call => call.url === '/api/v1/alexa/playback/sessions' && call.method === 'POST').at(-1);
+    assert.deepEqual(playbackCall.body.tracks, [{ trackId: 'rammstein-1' }]);
+  } finally {
+    intentRouterPayload = previousPayload;
+    searchResponseResults = previousResults;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});

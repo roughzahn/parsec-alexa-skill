@@ -381,7 +381,12 @@ const SearchAndPlayIntentHandler = {
               && typeof plan.parameters.artist === 'string' && plan.parameters.artist.trim()
               && typeof plan.parameters.title === 'string' && plan.parameters.title.trim()
               ? { artist: plan.parameters.artist.trim(), title: plan.parameters.title.trim() } : null;
-            return searchAndPlay(handlerInput, plan.parameters.query.trim(), clapQuery, queryType, trackQuery);
+            const artistQuery = queryType === 'ARTIST'
+              && typeof plan.parameters.artist === 'string' && plan.parameters.artist.trim()
+              ? plan.parameters.artist.trim() : plan.parameters.query.trim();
+            return searchAndPlay(handlerInput,
+              queryType === 'ARTIST' ? artistQuery : plan.parameters.query.trim(),
+              clapQuery, queryType, trackQuery);
           }
           if (plan.intent === 'PLAY_SIMILAR' && typeof plan.parameters?.query === 'string'
               && plan.parameters.query.trim()) {
