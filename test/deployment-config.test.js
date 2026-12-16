@@ -14,7 +14,7 @@ test('production Alexa deployment uses only the prod Environment for credentials
   for (const name of ['ALEXA_LWA_CLIENT_SECRET', 'ALEXA_LWA_REFRESH_TOKEN', 'PARSEC_ALEXA_INTERNAL_TOKEN', 'PARSEC_INTENT_INTERNAL_TOKEN']) {
     assert.ok(workflow.includes('${{ secrets.' + name + ' }}'), 'Missing Environment secret: ' + name);
   }
-  for (const name of ['ALEXA_LWA_CLIENT_ID', 'ALEXA_SKILL_ID']) {
+  for (const name of ['ALEXA_LWA_CLIENT_ID', 'ALEXA_SKILL_ID', 'PARSEC_GATEWAY_BASE_URL']) {
     assert.ok(workflow.includes('${{ vars.' + name + ' }}'), 'Missing non-secret Environment variable: ' + name);
   }
   assert.doesNotMatch(workflow, /secrets\.ALEXA_CLIENT_ID|secrets\.ALEXA_CLIENT_SECRET|secrets\.ALEXA_REFRESH_TOKEN/);

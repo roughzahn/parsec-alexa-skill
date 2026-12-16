@@ -69,8 +69,10 @@ jobs:
 
       - name: Verify production Groq intent routing
         env:
+          PARSEC_GATEWAY_BASE_URL: ${{ vars.PARSEC_GATEWAY_BASE_URL }}
           PARSEC_INTENT_INTERNAL_TOKEN: ${{ secrets.PARSEC_INTENT_INTERNAL_TOKEN }}
         run: |
+          : "${PARSEC_GATEWAY_BASE_URL:?Missing prod Environment variable PARSEC_GATEWAY_BASE_URL}"
           : "${PARSEC_INTENT_INTERNAL_TOKEN:?Missing prod Environment secret PARSEC_INTENT_INTERNAL_TOKEN}"
           response="$(curl --silent --show-error --fail --max-time 25 \
             --request POST \
@@ -78,7 +80,7 @@ jobs:
             --header "Content-Type: application/json" \
             --header "Accept: application/json" \
             --data '{"utterance":"Spiele entspannte Musik zum Lesen"}' \
-            https://vmd147195.contaboserver.net/api/v1/intent/route)"
+            "${PARSEC_GATEWAY_BASE_URL%/}/api/v1/intent/route")
           if ! printf '%s' "$response" | jq --exit-status \
             '.intent == "SEARCH_AND_PLAY"
               and .requiresClarification == false
