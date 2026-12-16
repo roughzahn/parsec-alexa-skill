@@ -12,7 +12,7 @@ const calls = [];
 let intentRouterStatus = 200;
 let intentRouterPayload = {
   intent: 'SEARCH_AND_PLAY', confidence: 0.93,
-  parameters: { query: 'kraftvoller Metal' },
+  parameters: { query: 'kraftvoller Metal', clapQuery: 'powerful metal music', queryType: 'DISCOVERY' },
   requiresClarification: false, clarificationQuestion: null
 };
 
@@ -720,4 +720,77 @@ test('Pause command resolves the active session by Echo device', async () => {
   const commandCall = calls.find(call => call.url === '/api/v1/alexa/playback/sessions/session-123/commands');
   assert.equal(commandCall.body.expectedVersion, 3);
   assert.equal(commandCall.body.playbackToken, 'gateway-token-2');
+});
+
+
+test('specific track requests never play a semantically related but different track', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const previousPayload = intentRouterPayload;
+  intentRouterPayload = {
+    intent: 'SEARCH_AND_PLAY', confidence: 0.95,
+    parameters: {
+      query: 'Panda von Desiigner',
+      clapQuery: 'Panda by Desiigner',
+      queryType: 'SPECIFIC_TRACK'
+    },
+    requiresClarification: false, clarificationQuestion: null
+  };
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'dieses eine Lied von Designer mit dem Namen Panda', confirmationStatus: 'NONE' } }
+      }
+    }));
+
+    assert.match(response.response.outputSpeech.ssml, /keinen passenden Titel oder Künstler gefunden/);
+    assert.equal(response.response.directives, undefined);
+    const playbackCalls = calls.filter(call => call.url === '/api/v1/alexa/playback/sessions' && call.method === 'POST');
+    assert.equal(playbackCalls.length, 0);
+    const searchCall = calls.filter(call => call.url === '/api/v1/search/alexa').at(-1);
+    assert.deepEqual(searchCall.body, {
+      query: 'Panda von Desiigner',
+      semanticQuery: 'Panda by Desiigner'
+    });
+  } finally {
+    intentRouterPayload = previousPayload;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
+test('specific track request plays only when title and artist match the request', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const previousPayload = intentRouterPayload;
+  intentRouterPayload = {
+    intent: 'SEARCH_AND_PLAY', confidence: 0.95,
+    parameters: {
+      query: 'Panda von Desiigner',
+      clapQuery: 'Panda by Desiigner',
+      queryType: 'SPECIFIC_TRACK'
+    },
+    requiresClarification: false, clarificationQuestion: null
+  };
+  const originalSearch = global.fetch;
+  try {
+    // The test server's standard metadata result does not match the requested track.
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'SearchAndPlayIntent',
+        confirmationStatus: 'NONE',
+        slots: { query: { name: 'query', value: 'Panda von Desiigner', confirmationStatus: 'NONE' } }
+      }
+    }));
+    assert.match(response.response.outputSpeech.ssml, /keinen passenden Titel oder Künstler gefunden/);
+    assert.equal(response.response.directives, undefined);
+  } finally {
+    intentRouterPayload = previousPayload;
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
 });
