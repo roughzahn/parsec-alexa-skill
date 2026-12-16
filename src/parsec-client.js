@@ -73,8 +73,12 @@ function createParsecClient(options = {}) {
   }
 
   return {
-    search(query) {
-      return request('/api/v1/search/alexa', { method: 'POST', auth: true, body: { query } });
+    search(query, semanticQuery = null) {
+      const body = { query };
+      if (typeof semanticQuery === 'string' && semanticQuery.trim() && semanticQuery.trim() !== query) {
+        body.semanticQuery = semanticQuery.trim();
+      }
+      return request('/api/v1/search/alexa', { method: 'POST', auth: true, body });
     },
 
     recordAlexaCommand(event) {
