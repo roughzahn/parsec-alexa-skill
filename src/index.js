@@ -157,14 +157,42 @@ function groqFailureResponse(handlerInput, error, context) {
     'Der Groq-Aufruf ist fehlgeschlagen. Ich kann deine Musiksuche deshalb nicht ausf\u00fchren.', false);
 }
 
-async function searchAndPlay(handlerInput, query, semanticQuery = null) {
+function normalizedMatchTokens(value) {
+  return String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\\s+/)
+    .filter(token => token && !new Set([
+      'a','an','the','by','from','song','track','music','of','and','with',
+      'ein','eine','einen','einem','der','die','das','von','mit','zu','zum','zur','lied','titel'
+    ]).has(token));
+}
+
+function isRequestedMusicMatch(track, query, queryType) {
+  if (queryType === 'DISCOVERY') return true;
+  const queryTokens = normalizedMatchTokens(query);
+  if (queryTokens.length === 0) return false;
+  const titleTokens = normalizedMatchTokens(track?.title);
+  const artistTokens = normalizedMatchTokens(track?.artist);
+  const available = queryType === 'ARTIST'
+    ? new Set(artistTokens)
+    : new Set([...titleTokens, ...artistTokens]);
+  return queryTokens.every(token => available.has(token));
+}
+
+async function searchAndPlay(handlerInput, query, semanticQuery = null, queryType = 'DISCOVERY') {
   const deviceId = deviceIdFrom(handlerInput);
   if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
 
-  const search = await parsec.search(query, semanticQuery);
+  if (typeof semanticQuery !== 'string' || !semanticQuery.trim()) {
+    setCommandOutcome(handlerInput, 'MISSING_CLAP_QUERY', { effectiveQuery: query });
+    return speechResponse(handlerInput,
+      'Ich konnte deine Anfrage nicht zuverlässig für die Musiksuche vorbereiten. Bitte versuche es noch einmal.', false);
+  }
+  const search = await parsec.search(query, semanticQuery.trim());
   const results = Array.isArray(search?.results) ? search.results : [];
-  const tracks = results.filter(item => item && item.trackId).slice(0, 20);
-  setCommandOutcome(handlerInput, tracks.length ? 'MATCHES_FOUND' : 'NO_RESULTS', {
+  const candidates = results.filter(item => item && item.trackId);
+  const tracks = candidates.filter(item => isRequestedMusicMatch(item, query, queryType)).slice(0, 20);
+  const noSpecificMatch = candidates.length > 0 && tracks.length === 0 && queryType !== 'DISCOVERY';
+  setCommandOutcome(handlerInput, noSpecificMatch ? 'NO_MATCHING_TRACK' : (tracks.length ? 'MATCHES_FOUND' : 'NO_RESULTS'), {
     effectiveQuery: query,
     ...(semanticQuery && semanticQuery !== query ? { semanticQuery } : {}),
     search: {
@@ -176,7 +204,9 @@ async function searchAndPlay(handlerInput, query, semanticQuery = null) {
   });
 
   if (tracks.length === 0) {
-    return speechResponse(handlerInput, 'Ich habe leider nichts Passendes gefunden.', false);
+    return speechResponse(handlerInput, noSpecificMatch
+      ? 'Ich habe keinen passenden Titel oder Künstler gefunden. Ich spiele deshalb nichts ab.'
+      : 'Ich habe leider nichts Passendes gefunden.', false);
   }
 
   const playback = await parsec.startPlayback({
@@ -305,8 +335,17 @@ const SearchAndPlayIntentHandler = {
           }
           if (plan.intent === 'SEARCH_AND_PLAY' && typeof plan.parameters?.query === 'string'
               && plan.parameters.query.trim()) {
-            return searchAndPlay(handlerInput, plan.parameters.query.trim(),
-              typeof plan.parameters.clapQuery === 'string' ? plan.parameters.clapQuery.trim() : null);
+            const clapQuery = typeof plan.parameters.clapQuery === 'string'
+              ? plan.parameters.clapQuery.trim() : '';
+            const queryType = plan.parameters.queryType;
+            if (!clapQuery || !['SPECIFIC_TRACK', 'ARTIST', 'DISCOVERY'].includes(queryType)) {
+              setCommandOutcome(handlerInput, 'INVALID_INTENT_PLAN', {
+                groqError: { message: 'Groq did not provide a valid CLAP query and query type', context: 'SEARCH_AND_PLAY' }
+              });
+              return speechResponse(handlerInput,
+                'Die Musiksuche konnte nicht eindeutig vorbereitet werden. Bitte formuliere deinen Wunsch noch einmal.', false);
+            }
+            return searchAndPlay(handlerInput, plan.parameters.query.trim(), clapQuery, queryType);
           }
           if (plan.intent === 'PLAY_SIMILAR' && typeof plan.parameters?.query === 'string'
               && plan.parameters.query.trim()) {
