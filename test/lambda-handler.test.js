@@ -896,3 +896,42 @@ test('artist-only requests search by the canonical artist name and play only tha
     delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
   }
 });
+
+
+test('NowPlayingIntent stays read-only even when Groq intent execution is enabled', async () => {
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const routeCountBefore = calls.filter(call => call.url === '/api/v1/intent/route').length;
+  const searchCountBefore = calls.filter(call => call.url === '/api/v1/search/alexa').length;
+  const playbackStartCountBefore = calls.filter(call =>
+    call.url === '/api/v1/alexa/playback/sessions' && call.method === 'POST'
+  ).length;
+
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'NowPlayingIntent',
+        confirmationStatus: 'NONE',
+        slots: {}
+      }
+    }));
+
+    assert.match(response.response.outputSpeech.ssml, /Now Playing Song/);
+    assert.match(response.response.outputSpeech.ssml, /Now Playing Artist/);
+    assert.equal(response.response.directives, undefined);
+    assert.equal(calls.filter(call => call.url === '/api/v1/intent/route').length, routeCountBefore);
+    assert.equal(calls.filter(call => call.url === '/api/v1/search/alexa').length, searchCountBefore);
+    assert.equal(calls.filter(call =>
+      call.url === '/api/v1/alexa/playback/sessions' && call.method === 'POST'
+    ).length, playbackStartCountBefore);
+
+    const activeLookup = calls.filter(call =>
+      call.url === '/api/v1/alexa/playback/sessions/active?deviceId=echo-test'
+    ).at(-1);
+    assert.ok(activeLookup, 'status request must read the active playback session');
+  } finally {
+    process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
