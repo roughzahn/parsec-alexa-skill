@@ -3,13 +3,13 @@
     "publishingInformation": {
       "locales": {
         "de-DE": {
-          "name": "Parsec Media",
+          "name": "Parsec",
           "summary": "Sprachgesteuerte Musiksuche und Wiedergabe aus deiner Parsec-Bibliothek.",
           "description": "Suche Musik per natürlicher Sprache und spiele passende Titel direkt auf deinem Echo ab.",
           "examplePhrases": [
-            "Alexa, öffne Parsec Media",
-            "Alexa, frage Parsec Media nach kraftvollem Metal",
-            "Alexa, sage Parsec Media, spiele entspannte elektronische Musik"
+            "Alexa, öffne Parsec",
+            "Alexa, frage Parsec nach kraftvollem Metal",
+            "Alexa, sage Parsec, spiele entspannte elektronische Musik"
           ],
           "keywords": ["Musik", "Musiksuche", "Playlist", "Audio"]
         }
