@@ -25,3 +25,27 @@ test('free-form music intent captures natural German command lead-ins', () => {
     assert.ok(intent.samples.includes(sample), 'Missing natural-language sample: ' + sample);
   }
 });
+
+
+test('NowPlayingIntent covers natural conversational German status questions', () => {
+  const intent = model.interactionModel.languageModel.intents
+    .find(item => item.name === 'NowPlayingIntent');
+
+  assert.ok(intent, 'NowPlayingIntent must exist');
+  assert.deepEqual(intent.slots, []);
+  for (const sample of [
+    'was da gerade läuft',
+    'was läuft denn gerade',
+    'was wird gerade gespielt',
+    'welcher song läuft gerade',
+    'welches lied ist das',
+    'was höre ich gerade',
+    'wer spielt das gerade',
+    'was ist aktuell zu hören',
+    'was läuft im moment',
+    'sag mir was gerade gespielt wird',
+    'kannst du mir sagen was da läuft'
+  ]) {
+    assert.ok(intent.samples.includes(sample), 'Missing now-playing sample: ' + sample);
+  }
+});
