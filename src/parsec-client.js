@@ -131,6 +131,14 @@ function createParsecClient(options = {}) {
       });
     },
 
+    resolveAndStartPlaylist(playlistName, payload) {
+      return request('/api/v1/alexa/playback/playlists/resolve', {
+        method: 'POST',
+        auth: true,
+        body: { playlistName, ...payload }
+      });
+    },
+
     getPlaybackSession(sessionId, deviceId) {
       const query = new URLSearchParams({ deviceId });
       return request('/api/v1/alexa/playback/sessions/' + encodeURIComponent(sessionId) + '?' + query, {
