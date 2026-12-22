@@ -488,6 +488,12 @@ function normalizePlaylistName(value) {
     .replace(/\s+/g, ' ');
 }
 
+// Gateway inventory entries may expose the playlist filename rather than its display name.
+function normalizePlaylistEntryName(value) {
+  const filename = String(value || '').trim().replace(/\\.(?:m3u8?|pls|xspf)$/i, '');
+  return normalizePlaylistName(filename);
+}
+
 function playlistNameSimilarity(left, right) {
   if (left === right) return 1;
   if (!left || !right) return 0;
@@ -512,7 +518,7 @@ function resolvePlaylistName(name, playlists) {
   const normalized = normalizePlaylistName(name);
   if (!normalized) return { status: 'missing' };
 
-  const exact = playlists.filter(item => normalizePlaylistName(item.name) === normalized);
+  const exact = playlists.filter(item => item && normalizePlaylistEntryName(item.name) === normalized);
   if (exact.length === 1) return { status: 'matched', playlist: exact[0], score: 1 };
   if (exact.length > 1) return { status: 'ambiguous', matches: exact };
 
@@ -520,7 +526,7 @@ function resolvePlaylistName(name, playlists) {
     .filter(item => item && typeof item.name === 'string' && item.name.trim())
     .map(playlist => ({
       playlist,
-      score: playlistNameSimilarity(normalized, normalizePlaylistName(playlist.name))
+      score: playlistNameSimilarity(normalized, normalizePlaylistEntryName(playlist.name))
     }))
     .sort((left, right) => right.score - left.score);
 
