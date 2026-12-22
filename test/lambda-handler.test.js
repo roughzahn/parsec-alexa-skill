@@ -683,6 +683,71 @@ test('PlayPlaylistIntent normalizes punctuation and case before exact playlist m
   assert.equal(diagnostic.playlistMatchScore, 1);
 });
 
+test('PlayPlaylistIntent matches the spoken name against a playlist filename without its extension', async () => {
+  const previousInventory = playlistInventory;
+  playlistInventory = [
+    { playlistId: 'playlist-best-b-file', name: 'best b.m3u', entryCount: 3 },
+    { playlistId: 'playlist-chill-file', name: 'Chill.m3u8', entryCount: 4 }
+  ];
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'PlayPlaylistIntent',
+        confirmationStatus: 'NONE',
+        slots: { playlistName: { name: 'playlistName', value: 'best b.', confirmationStatus: 'NONE' } }
+      }
+    }));
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    const playbackCall = calls.filter(item => item.url === '/api/v1/alexa/playback/playlists/playlist-best-b-file').at(-1);
+    assert.ok(playbackCall);
+    const diagnostic = calls.filter(item => item.url === '/api/v1/alexa/commands').at(-1).body;
+    assert.equal(diagnostic.outcome, 'PLAYLIST_PLAYBACK_STARTED');
+    assert.equal(diagnostic.playlistName, 'best b.m3u');
+    assert.equal(diagnostic.playlistMatchScore, 1);
+  } finally {
+    playlistInventory = previousInventory;
+  }
+});
+
+test('PlayPlaylistIntent fuzzy-matches against extensionless playlist filenames without Groq or CLAP', async () => {
+  const previousInventory = playlistInventory;
+  const previousGroq = process.env.PARSEC_INTENT_EXECUTION_ENABLED;
+  playlistInventory = [
+    { playlistId: 'playlist-best-b-file', name: 'best b.m3u', entryCount: 3 },
+    { playlistId: 'playlist-chill-file', name: 'Chill.m3u8', entryCount: 4 }
+  ];
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const groqCallsBefore = calls.filter(item => item.url === '/api/v1/intent/route').length;
+  const clapCallsBefore = calls.filter(item => item.url === '/api/v1/search/alexa').length;
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'PlayPlaylistIntent',
+        confirmationStatus: 'NONE',
+        slots: { playlistName: { name: 'playlistName', value: 'best bee.', confirmationStatus: 'NONE' } }
+      }
+    }));
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    const playbackCall = calls.filter(item => item.url === '/api/v1/alexa/playback/playlists/playlist-best-b-file').at(-1);
+    assert.ok(playbackCall);
+    assert.equal(calls.filter(item => item.url === '/api/v1/intent/route').length, groqCallsBefore);
+    assert.equal(calls.filter(item => item.url === '/api/v1/search/alexa').length, clapCallsBefore);
+    const diagnostic = calls.filter(item => item.url === '/api/v1/alexa/commands').at(-1).body;
+    assert.equal(diagnostic.outcome, 'PLAYLIST_PLAYBACK_STARTED');
+    assert.equal(diagnostic.playlistName, 'best b.m3u');
+    assert.ok(diagnostic.playlistMatchScore >= 0.72);
+    assert.ok(diagnostic.playlistMatchScore < 1);
+  } finally {
+    playlistInventory = previousInventory;
+    if (previousGroq === undefined) delete process.env.PARSEC_INTENT_EXECUTION_ENABLED;
+    else process.env.PARSEC_INTENT_EXECUTION_ENABLED = previousGroq;
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
 test('PlayPlaylistIntent fuzzy-matches a clear single typo without calling Groq or CLAP', async () => {
   const previousInventory = playlistInventory;
   const previousGroq = process.env.PARSEC_INTENT_EXECUTION_ENABLED;
