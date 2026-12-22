@@ -555,10 +555,30 @@ const AudioPlayerEventHandler = {
     });
 
     if (result?.nextItem?.audioItem) {
-      const behavior = event === 'PlaybackNearlyFinished' ? 'ENQUEUE' : 'REPLACE_ALL';
-      return playResponse(handlerInput, result.nextItem, behavior, behavior === 'ENQUEUE' ? request.token : undefined);
-    }
+      const currentPlaybackState = request.currentPlaybackState || {};
+      const failedPreloadedItem = event === 'PlaybackFailed'
+        && currentPlaybackState.playerActivity === 'PLAYING'
+        && typeof currentPlaybackState.token === 'string'
+        && currentPlaybackState.token.length > 0
+        && currentPlaybackState.token !== request.token;
 
+      if (event === 'PlaybackFailed') {
+        console.warn('[Alexa PlaybackFailed]', JSON.stringify({
+          failedToken: request.token || null,
+          currentToken: currentPlaybackState.token || null,
+          playerActivity: currentPlaybackState.playerActivity || null,
+          errorType: request.error?.type || null,
+          errorMessage: request.error?.message || null,
+          recovery: failedPreloadedItem ? 'ENQUEUE_AFTER_CURRENT' : 'REPLACE_ALL'
+        }));
+      }
+
+      const behavior = event === 'PlaybackNearlyFinished' || failedPreloadedItem ? 'ENQUEUE' : 'REPLACE_ALL';
+      const expectedPreviousToken = behavior === 'ENQUEUE'
+        ? (failedPreloadedItem ? currentPlaybackState.token : request.token)
+        : undefined;
+      return playResponse(handlerInput, result.nextItem, behavior, expectedPreviousToken);
+    }
     return handlerInput.responseBuilder.withShouldEndSession(true).getResponse();
   }
 };

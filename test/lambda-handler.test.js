@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const { encodePlaybackToken } = require('../src/playback-token');
 
 let server;
 let baseUrl;
@@ -719,6 +720,47 @@ test('AudioPlayer nearly-finished event queues the next Gateway item', async () 
   assert.equal(eventCall.body.offsetMs, 178000);
 });
 
+test('PlaybackFailed for a preloaded item enqueues its replacement without interrupting the playing item', async () => {
+  const failedToken = encodePlaybackToken('session-123', 'gateway-token-2');
+  const response = await invoke(envelope({
+    type: 'AudioPlayer.PlaybackFailed',
+    token: failedToken,
+    currentPlaybackState: {
+      token: encodedToken,
+      offsetInMilliseconds: 42000,
+      playerActivity: 'PLAYING'
+    },
+    error: { type: 'MEDIA_ERROR_UNKNOWN', message: 'Preloaded stream failed' }
+  }, false));
+
+  const directive = response.response.directives[0];
+  assert.equal(directive.type, 'AudioPlayer.Play');
+  assert.equal(directive.playBehavior, 'ENQUEUE');
+  assert.equal(directive.audioItem.stream.expectedPreviousToken, encodedToken);
+  assert.equal(directive.audioItem.stream.url, 'https://music.example.test/api/v1/stream/ticket-2');
+
+  const eventCall = calls.filter(call => call.url === '/api/v1/alexa/playback/sessions/session-123/events').at(-1);
+  assert.equal(eventCall.body.event, 'PlaybackFailed');
+  assert.equal(eventCall.body.playbackToken, 'gateway-token-2');
+});
+
+test('PlaybackFailed for the currently playing item replaces it with the recovery item', async () => {
+  const failedToken = encodePlaybackToken('session-123', 'gateway-token-2');
+  const response = await invoke(envelope({
+    type: 'AudioPlayer.PlaybackFailed',
+    token: failedToken,
+    currentPlaybackState: {
+      token: failedToken,
+      offsetInMilliseconds: 42000,
+      playerActivity: 'PLAYING'
+    },
+    error: { type: 'MEDIA_ERROR_UNKNOWN', message: 'Active stream failed' }
+  }, false));
+
+  const directive = response.response.directives[0];
+  assert.equal(directive.type, 'AudioPlayer.Play');
+  assert.equal(directive.playBehavior, 'REPLACE_ALL');
+});
 test('Pause command resolves the active session by Echo device', async () => {
   const response = await invoke(envelope({
     type: 'IntentRequest',
