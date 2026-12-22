@@ -12,6 +12,7 @@ let encodedToken;
 const calls = [];
 let searchResponseResults = [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }];
 let playlistInventory = [{ playlistId: 'playlist-1', name: 'Workout', entryCount: 2 }];
+let playlistResolutionOverride = null;
 let trackSearchRequiresClarification = false;
 let intentRouterStatus = 200;
 let intentRouterPayload = {
@@ -145,6 +146,37 @@ test.before(async () => {
 
     if (req.url === '/api/v1/playlists' && req.method === 'GET') {
       return sendJson(res, 200, playlistInventory);
+    }
+
+    if (req.url === '/api/v1/alexa/playback/playlists/resolve' && req.method === 'POST') {
+      assert.equal(req.headers.authorization, 'Bearer integration-test-token');
+      if (playlistResolutionOverride) return sendJson(res, playlistResolutionOverride.statusCode || 200, playlistResolutionOverride.body);
+      const requested = String(body.playlistName || '');
+      const fuzzy = requested.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === 'best bee';
+      const playlist = fuzzy
+        ? { playlistId: 'playlist-best-b', name: 'Best B', entryCount: 3 }
+        : playlistInventory.find(item => item.name.toLowerCase() === requested.toLowerCase());
+      if (!playlist) return sendJson(res, 200, {
+        status: 'NOT_FOUND', requestedName: requested,
+        normalizedQuery: requested.toLowerCase(), candidates: []
+      });
+      return sendJson(res, 201, {
+        status: 'MATCHED', requestedName: requested,
+        normalizedQuery: requested.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(),
+        playlistName: playlist.name, matchScore: fuzzy ? 0.875 : 1,
+        candidates: [{ playlistId: playlist.playlistId, name: playlist.name, score: fuzzy ? 0.875 : 1 }],
+        playback: {
+          sessionId: 'session-playlist',
+          audioItem: {
+            title: 'Workout Opener',
+            artist: 'Test Artist',
+            url: 'https://music.example.test/api/v1/stream/playlist-ticket',
+            token: 'playlist-gateway-token',
+            offsetInMilliseconds: 0
+          },
+          queue: []
+        }
+      });
     }
 
     if (req.url.startsWith('/api/v1/alexa/playback/playlists/') && req.method === 'POST') {
