@@ -490,7 +490,7 @@ function normalizePlaylistName(value) {
 
 // Gateway inventory entries may expose the playlist filename rather than its display name.
 function normalizePlaylistEntryName(value) {
-  const filename = String(value || '').trim().replace(/\\.(?:m3u8?|pls|xspf)$/i, '');
+  const filename = String(value || '').trim().replace(/\.(?:m3u8?|pls|xspf)$/i, '');
   return normalizePlaylistName(filename);
 }
 
