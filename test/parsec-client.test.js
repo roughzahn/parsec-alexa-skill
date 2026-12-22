@@ -123,23 +123,6 @@ test('missing active playback session is a normal empty result', async () => {
   assert.equal(await client.getActivePlaybackSession('echo-1'), null);
 });
 
-test('playlist entries use the Gateway contract field name', async () => {
-  let captured;
-  const client = createParsecClient({
-    baseUrl: 'https://gateway.example',
-    token: 'test-secret',
-    fetchImpl: async (url, options) => {
-      captured = { url, options };
-      return response({ playlistId: 'playlist-1' });
-    }
-  });
-
-  await client.addPlaylistEntries('playlist-1', ['track-1', 'track-2']);
-  assert.deepEqual(JSON.parse(captured.options.body), {
-    entries: [{ trackId: 'track-1' }, { trackId: 'track-2' }]
-  });
-});
-
 test('Gateway errors are surfaced without exposing request credentials', async () => {
   const client = createParsecClient({
     baseUrl: 'https://gateway.example',

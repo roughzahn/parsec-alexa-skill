@@ -168,17 +168,7 @@ function createParsecClient(options = {}) {
       return request('/api/v1/playlists', { auth: true });
     },
 
-    createPlaylist(name) {
-      return request('/api/v1/playlists', { method: 'POST', auth: true, body: { name } });
-    },
-
-    addPlaylistEntries(playlistId, trackIds) {
-      return request('/api/v1/playlists/' + encodeURIComponent(playlistId) + '/entries', {
-        method: 'POST',
-        auth: true,
-        body: { entries: trackIds.map(trackId => ({ trackId })) }
-      });
-    }
+    // Playlists are imported read-only from M3U files by the gateway.
   };
 }
 
