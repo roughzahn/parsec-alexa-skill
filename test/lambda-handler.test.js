@@ -147,7 +147,7 @@ test.before(async () => {
       return sendJson(res, 200, playlistInventory);
     }
 
-    if (req.url === '/api/v1/alexa/playback/playlists/playlist-1' && req.method === 'POST') {
+    if (req.url.startsWith('/api/v1/alexa/playback/playlists/') && req.method === 'POST') {
       return sendJson(res, 201, {
         sessionId: 'session-playlist',
         audioItem: {
