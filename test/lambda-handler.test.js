@@ -11,6 +11,7 @@ let lambda;
 let encodedToken;
 const calls = [];
 let searchResponseResults = [{ trackId: 'track-1', title: 'Test Song', artist: 'Test Artist' }];
+let playlistInventory = [{ playlistId: 'playlist-1', name: 'Workout', entryCount: 2 }];
 let trackSearchRequiresClarification = false;
 let intentRouterStatus = 200;
 let intentRouterPayload = {
@@ -143,7 +144,7 @@ test.before(async () => {
     }
 
     if (req.url === '/api/v1/playlists' && req.method === 'GET') {
-      return sendJson(res, 200, [{ playlistId: 'playlist-1', name: 'Workout', entryCount: 2 }]);
+      return sendJson(res, 200, playlistInventory);
     }
 
     if (req.url === '/api/v1/alexa/playback/playlists/playlist-1' && req.method === 'POST') {
@@ -664,6 +665,99 @@ test('ListPlaylistsIntent reads playlist names from the Gateway', async () => {
   const call = calls.filter(item => item.url === '/api/v1/playlists').at(-1);
   assert.equal(call.method, 'GET');
   assert.equal(call.headers.authorization, 'Bearer integration-test-token');
+});
+
+test('PlayPlaylistIntent normalizes punctuation and case before exact playlist matching', async () => {
+  const response = await invoke(envelope({
+    type: 'IntentRequest',
+    intent: {
+      name: 'PlayPlaylistIntent',
+      confirmationStatus: 'NONE',
+      slots: { playlistName: { name: 'playlistName', value: 'wOrKoUt!!!', confirmationStatus: 'NONE' } }
+    }
+  }));
+  assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+  const diagnostic = calls.filter(item => item.url === '/api/v1/alexa/commands').at(-1).body;
+  assert.equal(diagnostic.outcome, 'PLAYLIST_PLAYBACK_STARTED');
+  assert.equal(diagnostic.playlistName, 'Workout');
+  assert.equal(diagnostic.playlistMatchScore, 1);
+});
+
+test('PlayPlaylistIntent fuzzy-matches a clear single typo without calling Groq or CLAP', async () => {
+  const previousInventory = playlistInventory;
+  const previousGroq = process.env.PARSEC_INTENT_EXECUTION_ENABLED;
+  playlistInventory = [
+    { playlistId: 'playlist-best-b', name: 'Best B', entryCount: 3 },
+    { playlistId: 'playlist-chill', name: 'Chill', entryCount: 4 }
+  ];
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  const groqCallsBefore = calls.filter(item => item.url === '/api/v1/intent/route').length;
+  const clapCallsBefore = calls.filter(item => item.url === '/api/v1/search/alexa').length;
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'PlayPlaylistIntent',
+        confirmationStatus: 'NONE',
+        slots: { playlistName: { name: 'playlistName', value: 'best bee.', confirmationStatus: 'NONE' } }
+      }
+    }));
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    const playbackCall = calls.filter(item => item.url === '/api/v1/alexa/playback/playlists/playlist-best-b').at(-1);
+    assert.ok(playbackCall);
+    assert.equal(calls.filter(item => item.url === '/api/v1/intent/route').length, groqCallsBefore);
+    assert.equal(calls.filter(item => item.url === '/api/v1/search/alexa').length, clapCallsBefore);
+    const diagnostic = calls.filter(item => item.url === '/api/v1/alexa/commands').at(-1).body;
+    assert.equal(diagnostic.outcome, 'PLAYLIST_PLAYBACK_STARTED');
+    assert.equal(diagnostic.playlistName, 'Best B');
+    assert.ok(diagnostic.playlistMatchScore >= 0.72);
+  } finally {
+    playlistInventory = previousInventory;
+    if (previousGroq === undefined) delete process.env.PARSEC_INTENT_EXECUTION_ENABLED;
+    else process.env.PARSEC_INTENT_EXECUTION_ENABLED = previousGroq;
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
+});
+
+test('PlayPlaylistIntent uses Groq only when local fuzzy matching cannot decide', async () => {
+  const previousInventory = playlistInventory;
+  const previousPayload = intentRouterPayload;
+  const previousEnabled = process.env.PARSEC_INTENT_EXECUTION_ENABLED;
+  playlistInventory = [
+    { playlistId: 'playlist-best-b', name: 'Best B', entryCount: 3 },
+    { playlistId: 'playlist-chill', name: 'Chill', entryCount: 4 }
+  ];
+  intentRouterPayload = {
+    intent: 'PLAY_PLAYLIST', confidence: 0.94,
+    parameters: { playlistName: 'Best B' },
+    requiresClarification: false, clarificationQuestion: null
+  };
+  process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'true';
+  process.env.PARSEC_INTENT_INTERNAL_TOKEN = 'intent-test-token';
+  try {
+    const response = await invoke(envelope({
+      type: 'IntentRequest',
+      intent: {
+        name: 'PlayPlaylistIntent',
+        confirmationStatus: 'NONE',
+        slots: { playlistName: { name: 'playlistName', value: 'best playlist b', confirmationStatus: 'NONE' } }
+      }
+    }));
+    assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
+    const routeCall = calls.filter(item => item.url === '/api/v1/intent/route').at(-1);
+    assert.equal(routeCall.body.utterance, 'best playlist b');
+    const playbackCall = calls.filter(item => item.url === '/api/v1/alexa/playback/playlists/playlist-best-b').at(-1);
+    assert.ok(playbackCall);
+    const diagnostic = calls.filter(item => item.url === '/api/v1/alexa/commands').at(-1).body;
+    assert.equal(diagnostic.outcome, 'PLAYLIST_PLAYBACK_STARTED');
+  } finally {
+    playlistInventory = previousInventory;
+    intentRouterPayload = previousPayload;
+    if (previousEnabled === undefined) delete process.env.PARSEC_INTENT_EXECUTION_ENABLED;
+    else process.env.PARSEC_INTENT_EXECUTION_ENABLED = previousEnabled;
+    delete process.env.PARSEC_INTENT_INTERNAL_TOKEN;
+  }
 });
 
 test('PlayPlaylistIntent starts the selected playlist on the requesting Echo', async () => {
