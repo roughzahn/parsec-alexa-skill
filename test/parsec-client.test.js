@@ -96,6 +96,32 @@ test('playback calls use the dedicated Alexa bearer token', async () => {
   assert.equal(captured.url, 'https://gateway.example/api/v1/alexa/playback/sessions');
 });
 
+test('playlist resolution and playback are delegated to the Gateway in one request', async () => {
+  let captured;
+  const client = createParsecClient({
+    baseUrl: 'https://gateway.example',
+    token: 'test-secret',
+    fetchImpl: async (url, options) => {
+      captured = { url, options };
+      return response({ status: 'MATCHED', playlistName: 'Best B' }, 201);
+    }
+  });
+
+  const result = await client.resolveAndStartPlaylist('best bee.', {
+    deviceId: 'echo-1',
+    alexaSessionId: 'alexa-session-1'
+  });
+  assert.equal(result.status, 'MATCHED');
+  assert.equal(captured.url, 'https://gateway.example/api/v1/alexa/playback/playlists/resolve');
+  assert.equal(captured.options.method, 'POST');
+  assert.equal(captured.options.headers.Authorization, 'Bearer test-secret');
+  assert.deepEqual(JSON.parse(captured.options.body), {
+    playlistName: 'best bee.',
+    deviceId: 'echo-1',
+    alexaSessionId: 'alexa-session-1'
+  });
+});
+
 test('active playback lookup is scoped to the requesting Echo', async () => {
   let captured;
   const client = createParsecClient({
