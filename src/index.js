@@ -514,7 +514,8 @@ async function playPlaylistByName(handlerInput, name) {
     requestedName,
     normalizedQuery: result?.normalizedQuery || null,
     playlistName: result?.playlistName || null,
-    matchScore: Number.isFinite(Number(result?.matchScore)) ? Number(result.matchScore) : null,
+    matchScore: result?.matchScore != null && Number.isFinite(Number(result.matchScore))
+      ? Number(result.matchScore) : null,
     candidates: Array.isArray(result?.candidates) ? result.candidates.slice(0, 5) : []
   };
 
