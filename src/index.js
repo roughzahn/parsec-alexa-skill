@@ -429,23 +429,10 @@ const ListPlaylistsIntentHandler = {
   async handle(handlerInput) {
     const playlists = await parsec.listPlaylists();
     if (!Array.isArray(playlists) || playlists.length === 0) {
-      return speechResponse(handlerInput, 'Du hast noch keine Playlists in Parsec angelegt.', false);
+      return speechResponse(handlerInput, 'Ich habe keine gültigen M3U-Playlists in deiner Musikbibliothek gefunden.', false);
     }
     const names = playlists.slice(0, 10).map(item => item.name).filter(Boolean);
     return speechResponse(handlerInput, `Deine Playlists sind: ${names.join(', ')}.`, false);
-  }
-};
-
-const CreatePlaylistIntentHandler = {
-  canHandle(handlerInput) {
-    return Alexa.getRequestType(handlerInput.requestEnvelope) === 'IntentRequest'
-      && Alexa.getIntentName(handlerInput.requestEnvelope) === 'CreatePlaylistIntent';
-  },
-  async handle(handlerInput) {
-    const name = handlerInput.requestEnvelope.request.intent.slots?.playlistName?.value?.trim();
-    if (!name) return speechResponse(handlerInput, 'Wie soll die neue Playlist heißen?', false);
-    const created = await parsec.createPlaylist(name);
-    return speechResponse(handlerInput, `Ich habe die Playlist ${created.name || name} angelegt.`, false);
   }
 };
 
@@ -634,7 +621,6 @@ const builder = Alexa.SkillBuilders.custom()
     NowPlayingIntentHandler,
     SimilarMusicIntentHandler,
     ListPlaylistsIntentHandler,
-    CreatePlaylistIntentHandler,
     PlayPlaylistIntentHandler,
     AudioPlayerEventHandler,
     PlaybackCommandIntentHandler,

@@ -76,7 +76,7 @@ sam deploy --guided
 - Report the currently playing title and artist without changing the playback queue.
 - Alexa AudioPlayer events advance the Gateway queue.
 - Pause, resume, next, previous and stop commands.
-- List, create and play named Parsec playlists by voice.
+- List and play named Parsec playlists by voice.
 - German help and fallback responses.
 
-Adding the currently playing track to a playlist and richer dialog flows are possible future iterations.
+Playlists are imported read-only from M3U files in the music library. Create, rename, reorder and remove playlists manually at file level; Alexa cannot modify them.

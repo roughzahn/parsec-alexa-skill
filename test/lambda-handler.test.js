@@ -134,11 +134,6 @@ test.before(async () => {
       return sendJson(res, 200, [{ playlistId: 'playlist-1', name: 'Workout', entryCount: 2 }]);
     }
 
-    if (req.url === '/api/v1/playlists' && req.method === 'POST') {
-      assert.equal(req.headers.authorization, 'Bearer integration-test-token');
-      return sendJson(res, 201, { playlistId: 'playlist-2', name: body.name, entries: [] });
-    }
-
     if (req.url === '/api/v1/alexa/playback/playlists/playlist-1' && req.method === 'POST') {
       return sendJson(res, 201, {
         sessionId: 'session-playlist',
@@ -657,20 +652,6 @@ test('ListPlaylistsIntent reads playlist names from the Gateway', async () => {
   const call = calls.filter(item => item.url === '/api/v1/playlists').at(-1);
   assert.equal(call.method, 'GET');
   assert.equal(call.headers.authorization, 'Bearer integration-test-token');
-});
-
-test('CreatePlaylistIntent creates a named playlist through the Gateway', async () => {
-  const response = await invoke(envelope({
-    type: 'IntentRequest',
-    intent: {
-      name: 'CreatePlaylistIntent',
-      confirmationStatus: 'NONE',
-      slots: { playlistName: { name: 'playlistName', value: 'Lauftraining', confirmationStatus: 'NONE' } }
-    }
-  }));
-  assert.match(response.response.outputSpeech.ssml, /Lauftraining angelegt/);
-  const call = calls.filter(item => item.url === '/api/v1/playlists' && item.method === 'POST').at(-1);
-  assert.deepEqual(call.body, { name: 'Lauftraining' });
 });
 
 test('PlayPlaylistIntent starts the selected playlist on the requesting Echo', async () => {

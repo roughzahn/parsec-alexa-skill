@@ -71,20 +71,6 @@
           ]
         },
         {
-          "name": "CreatePlaylistIntent",
-          "slots": [
-            {
-              "name": "playlistName",
-              "type": "AMAZON.SearchQuery"
-            }
-          ],
-          "samples": [
-            "erstelle eine playlist {playlistName}",
-            "lege eine playlist {playlistName} an",
-            "erzeuge die playlist {playlistName}"
-          ]
-        },
-        {
           "name": "PlayPlaylistIntent",
           "slots": [
             {
