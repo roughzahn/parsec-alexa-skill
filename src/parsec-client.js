@@ -131,6 +131,7 @@ function createParsecClient(options = {}) {
       });
     },
 
+    // Gateway owns playlist matching and creates the playback session atomically.
     resolveAndStartPlaylist(playlistName, payload) {
       return request('/api/v1/alexa/playback/playlists/resolve', {
         method: 'POST',
