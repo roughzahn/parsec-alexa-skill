@@ -480,165 +480,81 @@ const ListPlaylistsIntentHandler = {
   }
 };
 
-function normalizePlaylistName(value) {
-  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('de-DE')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .replace(/\s+/g, ' ');
-}
-
-function playlistNameSimilarity(left, right) {
-  if (left === right) return 1;
-  if (!left || !right) return 0;
-  const previous = Array.from({ length: right.length + 1 }, (_, index) => index);
-  for (let i = 1; i <= left.length; i += 1) {
-    let diagonal = previous[0];
-    previous[0] = i;
-    for (let j = 1; j <= right.length; j += 1) {
-      const above = previous[j];
-      previous[j] = Math.min(
-        previous[j] + 1,
-        previous[j - 1] + 1,
-        diagonal + (left[i - 1] === right[j - 1] ? 0 : 1)
-      );
-      diagonal = above;
-    }
-  }
-  return 1 - previous[right.length] / Math.max(left.length, right.length);
-}
-
-function resolvePlaylistName(name, playlists) {
-  const normalized = normalizePlaylistName(name);
-  if (!normalized) return { status: 'missing' };
-
-  const exact = playlists.filter(item => normalizePlaylistName(item.name) === normalized);
-  if (exact.length === 1) return { status: 'matched', playlist: exact[0], score: 1 };
-  if (exact.length > 1) return { status: 'ambiguous', matches: exact };
-
-  const ranked = playlists
-    .filter(item => item && typeof item.name === 'string' && item.name.trim())
-    .map(playlist => ({
-      playlist,
-      score: playlistNameSimilarity(normalized, normalizePlaylistName(playlist.name))
-    }))
-    .sort((left, right) => right.score - left.score);
-
-  const best = ranked[0];
-  if (!best || best.score < 0.72) return { status: 'not_found', ranked };
-  const secondScore = ranked[1]?.score ?? 0;
-  if (best.score - secondScore < 0.08) {
-    return { status: 'ambiguous', matches: ranked.filter(item => best.score - item.score < 0.08).map(item => item.playlist) };
-  }
-  return { status: 'matched', playlist: best.playlist, score: best.score };
-}
-
-async function playPlaylistByName(handlerInput, name, allowGroqFallback = true) {
+async function playPlaylistByName(handlerInput, name) {
   const requestedName = typeof name === 'string' ? name.trim() : '';
   if (!requestedName) {
     setCommandOutcome(handlerInput, 'PLAYLIST_NAME_MISSING');
     return speechResponse(handlerInput, 'Welche Playlist soll ich abspielen?', false);
   }
 
-  let playlists;
-  try {
-    playlists = await parsec.listPlaylists();
-  } catch (error) {
-    setCommandOutcome(handlerInput, 'PLAYLIST_LOOKUP_FAILED', {
-      playlistQuery: requestedName,
-      playlistError: { message: error.message, status: Number.isInteger(error.status) ? error.status : null }
-    });
-    console.error('Playlist lookup failed:', error.message);
-    return speechResponse(handlerInput, 'Ich kann deine Playlists gerade nicht abrufen.', false);
-  }
-  if (!Array.isArray(playlists)) {
-    setCommandOutcome(handlerInput, 'PLAYLIST_LOOKUP_FAILED', {
-      playlistQuery: requestedName,
-      playlistError: { message: 'Gateway returned an invalid playlist inventory' }
-    });
-    return speechResponse(handlerInput, 'Ich kann deine Playlists gerade nicht abrufen.', false);
-  }
-
-  const resolution = resolvePlaylistName(requestedName, playlists);
-  if (resolution.status !== 'matched' && allowGroqFallback
-      && process.env.PARSEC_INTENT_EXECUTION_ENABLED === 'true') {
-    try {
-      const sessionAttributes = handlerInput.attributesManager.getSessionAttributes();
-      const history = Array.isArray(sessionAttributes.parsecConversationHistory)
-        ? sessionAttributes.parsecConversationHistory.slice(-8) : [];
-      const request = handlerInput.requestEnvelope.request || {};
-      if (process.env.PARSEC_INTENT_INTERNAL_TOKEN) {
-        setCommandOutcome(handlerInput, 'GROQ_INTENT_REQUESTED', {
-          groqInput: { utterance: requestedName, history }
-        });
-      }
-      const plan = await parsec.routeIntent(
-        requestedName,
-        history,
-        handlerInput.requestEnvelope.session?.sessionId || request.requestId
-      );
-      if (!plan) throw new Error('Groq intent router returned no intent plan');
-      setCommandOutcome(handlerInput, 'GROQ_INTENT_PLANNED', {
-        intentPlan: {
-          status: plan.requiresClarification || plan.intent === 'UNKNOWN' ? 'CLARIFICATION' : 'ACCEPTED',
-          intent: plan.intent || 'UNKNOWN',
-          confidence: Number(plan.confidence || 0),
-          ...(typeof plan.parameters?.playlistName === 'string'
-            ? { playlistName: plan.parameters.playlistName } : {})
-        }
-      });
-      if (plan.intent === 'PLAY_PLAYLIST' && typeof plan.parameters?.playlistName === 'string'
-          && plan.parameters.playlistName.trim()) {
-        return playPlaylistByName(handlerInput, plan.parameters.playlistName, false);
-      }
-      setCommandOutcome(handlerInput, 'PLAYLIST_NOT_RESOLVED', { playlistQuery: requestedName });
-      return speechResponse(handlerInput,
-        plan.clarificationQuestion || `Ich finde keine passende Playlist namens ${requestedName}.`, false);
-    } catch (error) {
-      return groqFailureResponse(handlerInput, error, 'PLAY_PLAYLIST');
-    }
-  }
-
-  if (resolution.status !== 'matched') {
-    const ambiguous = resolution.status === 'ambiguous';
-    setCommandOutcome(handlerInput, ambiguous ? 'PLAYLIST_CLARIFICATION_REQUIRED' : 'PLAYLIST_NOT_FOUND', {
-      playlistQuery: requestedName,
-      playlistMatchCount: resolution.matches?.length || 0,
-      ...(resolution.ranked?.length ? {
-        playlistCandidates: resolution.ranked.slice(0, 3).map(item => ({
-          name: item.playlist.name, score: Number(item.score.toFixed(3))
-        }))
-      } : {})
-    });
-    return speechResponse(handlerInput, ambiguous
-      ? 'Ich habe mehrere ähnlich passende Playlists gefunden. Bitte nenne den vollständigen Namen.'
-      : `Ich finde keine Playlist namens ${requestedName}.`, false);
-  }
-
   const deviceId = deviceIdFrom(handlerInput);
   if (!deviceId) throw new Error('Alexa did not provide an Echo device ID');
-  const playlist = resolution.playlist;
+
+  let result;
   try {
-    const playback = await parsec.startPlaylist(playlist.playlistId, {
+    result = await parsec.resolveAndStartPlaylist(requestedName, {
       deviceId,
-      alexaSessionId: handlerInput.requestEnvelope.session?.sessionId || handlerInput.requestEnvelope.request.requestId
+      alexaSessionId: handlerInput.requestEnvelope.session?.sessionId
+        || handlerInput.requestEnvelope.request.requestId
     });
+  } catch (error) {
+    setCommandOutcome(handlerInput, 'PLAYLIST_LOOKUP_FAILED', {
+      playlistQuery: requestedName,
+      playlistError: {
+        message: error.message,
+        status: Number.isInteger(error.status) ? error.status : null
+      }
+    });
+    console.error('Gateway playlist resolution failed:', error.message);
+    return speechResponse(handlerInput, 'Ich kann deine Playlist gerade nicht auflösen oder starten.', false);
+  }
+
+  const playlistResolution = {
+    status: result?.status || 'INVALID_RESPONSE',
+    requestedName,
+    normalizedQuery: result?.normalizedQuery || null,
+    playlistName: result?.playlistName || null,
+    matchScore: Number.isFinite(Number(result?.matchScore)) ? Number(result.matchScore) : null,
+    candidates: Array.isArray(result?.candidates) ? result.candidates.slice(0, 5) : []
+  };
+
+  if (result?.status === 'MATCHED' && result.playback?.audioItem) {
     setCommandOutcome(handlerInput, 'PLAYLIST_PLAYBACK_STARTED', {
       playlistQuery: requestedName,
-      playlistName: playlist.name,
-      playlistMatchScore: Number(resolution.score.toFixed(3))
+      playlistName: result.playlistName,
+      playlistMatchScore: playlistResolution.matchScore,
+      playlistResolution
     });
-    handlerInput.responseBuilder.speak(`Ich spiele die Playlist ${playlist.name}.`);
-    return playResponse(handlerInput, playback);
-  } catch (error) {
-    setCommandOutcome(handlerInput, 'PLAYLIST_PLAYBACK_FAILED', {
-      playlistQuery: requestedName,
-      playlistName: playlist.name,
-      playlistError: { message: error.message, status: Number.isInteger(error.status) ? error.status : null }
-    });
-    console.error('Playlist playback failed:', error.message);
-    return speechResponse(handlerInput, `Die Playlist ${playlist.name} konnte nicht gestartet werden.`, false);
+    handlerInput.responseBuilder.speak(`Ich spiele die Playlist ${result.playlistName}.`);
+    return playResponse(handlerInput, result.playback);
   }
+
+  if (result?.status === 'AMBIGUOUS') {
+    const names = playlistResolution.candidates.map(item => item.name).filter(Boolean);
+    setCommandOutcome(handlerInput, 'PLAYLIST_CLARIFICATION_REQUIRED', {
+      playlistQuery: requestedName,
+      playlistResolution
+    });
+    const suffix = names.length ? `: ${names.join(', ')}.` : '.';
+    return speechResponse(handlerInput,
+      'Ich habe mehrere ähnlich passende Playlists gefunden' + suffix
+        + ' Bitte nenne den vollständigen Namen.', false);
+  }
+
+  if (result?.status === 'EMPTY') {
+    setCommandOutcome(handlerInput, 'PLAYLIST_EMPTY', {
+      playlistQuery: requestedName,
+      playlistResolution
+    });
+    return speechResponse(handlerInput,
+      `Die Playlist ${result.playlistName || requestedName} ist leer.`, false);
+  }
+
+  setCommandOutcome(handlerInput, 'PLAYLIST_NOT_FOUND', {
+    playlistQuery: requestedName,
+    playlistResolution
+  });
+  return speechResponse(handlerInput, `Ich finde keine Playlist namens ${requestedName}.`, false);
 }
 
 const PlayPlaylistIntentHandler = {
