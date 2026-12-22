@@ -536,8 +536,12 @@ test('Groq can route a free-text request to an existing playlist', async () => {
 
     assert.equal(response.response.directives[0].type, 'AudioPlayer.Play');
     assert.match(response.response.outputSpeech.ssml, /Playlist Workout/);
-    const playlistCall = calls.find(call => call.url === '/api/v1/alexa/playback/playlists/playlist-1');
-    assert.deepEqual(playlistCall.body, { deviceId: 'echo-test', alexaSessionId: 'alexa-session-test' });
+    const playlistCall = calls.find(call => call.url === '/api/v1/alexa/playback/playlists/resolve');
+    assert.deepEqual(playlistCall.body, {
+      playlistName: 'Workout',
+      deviceId: 'echo-test',
+      alexaSessionId: 'alexa-session-test'
+    });
   } finally {
     intentRouterPayload = previousPayload;
     process.env.PARSEC_INTENT_EXECUTION_ENABLED = 'false';
