@@ -123,14 +123,6 @@ function createParsecClient(options = {}) {
       });
     },
 
-    startPlaylist(playlistId, payload) {
-      return request('/api/v1/alexa/playback/playlists/' + encodeURIComponent(playlistId), {
-        method: 'POST',
-        auth: true,
-        body: payload
-      });
-    },
-
     // Playlist matching and playback-session creation are one Gateway-owned operation.
     resolveAndStartPlaylist(playlistName, payload) {
       return request('/api/v1/alexa/playback/playlists/resolve', {
