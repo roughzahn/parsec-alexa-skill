@@ -749,4 +749,5 @@ if (process.env.ALEXA_SKILL_ID) {
   builder.withSkillId(process.env.ALEXA_SKILL_ID);
 }
 
-exports.handler = builder.lambda();
+const skill = builder.create();
+exports.handler = async (event, context) => skill.invoke(event, context);

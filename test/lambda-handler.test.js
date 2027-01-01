@@ -22,9 +22,7 @@ let intentRouterPayload = {
 };
 
 function invoke(event) {
-  return new Promise((resolve, reject) => {
-    lambda(event, {}, (error, response) => error ? reject(error) : resolve(response));
-  });
+  return lambda(event, {});
 }
 
 function sendJson(res, status, value) {
@@ -239,6 +237,7 @@ test.before(async () => {
   process.env.PARSEC_INTENT_SHADOW_ENABLED = 'false';
   delete process.env.ALEXA_SKILL_ID;
   lambda = require('../src/index').handler;
+  assert.equal(lambda.constructor.name, 'AsyncFunction');
 });
 
 test.after(async () => {

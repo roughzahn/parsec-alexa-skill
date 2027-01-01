@@ -12,7 +12,7 @@ German Alexa Custom Skill for searching and playing music from a self-hosted Par
 
 ## Local development
 
-Requirements: Node.js 22+ and npm.
+Requirements: Node.js 24+ and npm.
 
 ```powershell
 npm ci

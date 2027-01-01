@@ -24,6 +24,8 @@ test('production Alexa deployment uses only the prod Environment for credentials
 
 test('Gateway URL remains versioned and the Lambda token remains a NoEcho SAM parameter', () => {
   assert.match(template, /Default: https:\/\/vmd147195\.contaboserver\.net/);
+  assert.match(template, /Runtime: nodejs24\.x/);
+  assert.match(workflow, /node-version: 24/);
   assert.match(template, /ParsecAlexaInternalToken:\s*\n\s*Type: String\s*\n\s*NoEcho: true/);
   assert.match(template, /ParsecIntentInternalToken:\s*\n\s*Type: String\s*\n\s*NoEcho: true/);
   assert.match(client, /DEFAULT_GATEWAY_URL = 'https:\/\/vmd147195\.contaboserver\.net'/);

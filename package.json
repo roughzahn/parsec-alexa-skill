@@ -5,7 +5,7 @@
   "description": "German Alexa skill adapter for Parsec music search and playback",
   "main": "src/index.js",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "test": "node --test"
