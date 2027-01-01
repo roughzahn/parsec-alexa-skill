@@ -47,7 +47,7 @@ jobs:
           aws-region: eu-west-1
 
       - name: Set up AWS SAM
-        uses: aws-actions/setup-sam@v2
+        uses: aws-actions/setup-sam@v3
 
       - name: Build and deploy Lambda
         env:
